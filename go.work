@@ -1,0 +1,7 @@
+go 1.27
+
+use (
+	./packages/cloud-schema
+	./services/control-plane
+	./services/discovery-engine
+)

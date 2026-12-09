@@ -1,0 +1,297 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/google/uuid"
+	"github.com/infraview/cloud-platform/services/control-plane/internal/crypto"
+	"github.com/infraview/cloud-platform/services/control-plane/internal/store"
+	"github.com/infraview/cloud-platform/services/control-plane/internal/ws"
+	"github.com/infraview/cloud-platform/services/discovery-engine/pkg/discovery"
+)
+
+type Server struct {
+	store     *store.Store
+	discovery *discovery.Service
+	hub       *ws.Hub
+}
+
+func NewRouter(st *store.Store, disc *discovery.Service, hub *ws.Hub) http.Handler {
+	s := &Server{store: st, discovery: disc, hub: hub}
+
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID)
+	r.Use(middleware.RealIP)
+	r.Use(middleware.Logger)
+	r.Use(middleware.Recoverer)
+	r.Use(corsMiddleware)
+
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "control-plane"})
+	})
+
+	r.Route("/api/v1", func(r chi.Router) {
+		r.Post("/accounts/external-id", s.handleGenerateExternalID)
+		r.Post("/accounts", s.handleConnectAccount)
+		r.Get("/accounts", s.handleListAccounts)
+		r.Delete("/accounts/{id}", s.handleDeleteAccount)
+		r.Post("/accounts/{id}/sync", s.handleSyncAccount)
+
+		r.Get("/resources", s.handleListResources)
+		r.Get("/resources/{id}", s.handleGetResource)
+		r.Get("/graph", s.handleGetGraph)
+		r.Get("/audit-logs", s.handleListAuditLogs)
+
+		r.Get("/ws", s.hub.HandleWS)
+	})
+
+	return r
+}
+
+func corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, data any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(data)
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func (s *Server) handleGenerateExternalID(w http.ResponseWriter, _ *http.Request) {
+	extID, err := crypto.GenerateExternalID()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to generate external id")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"external_id": extID})
+}
+
+type connectAccountReq struct {
+	Alias          string   `json:"alias"`
+	ReadRoleARN    string   `json:"read_role_arn"`
+	WriteRoleARN   *string  `json:"write_role_arn,omitempty"`
+	ExternalID     string   `json:"external_id"`
+	EnabledRegions []string `json:"enabled_regions"`
+}
+
+func (s *Server) handleConnectAccount(w http.ResponseWriter, r *http.Request) {
+	var req connectAccountReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if req.Alias == "" || req.ReadRoleARN == "" || req.ExternalID == "" {
+		writeError(w, http.StatusBadRequest, "alias, read_role_arn, and external_id are required")
+		return
+	}
+	if len(req.EnabledRegions) == 0 {
+		req.EnabledRegions = []string{"us-east-1"}
+	}
+
+	corrID := middleware.GetReqID(r.Context())
+	if corrID == "" {
+		corrID = uuid.NewString()
+	}
+
+	// Real STS AssumeRole + GetCallerIdentity validation
+	ident, err := s.discovery.ValidateRole(r.Context(), req.ReadRoleARN, req.ExternalID, req.EnabledRegions[0])
+	if err != nil {
+		_ = s.store.WriteAuditLog(context.Background(), store.AuditLogEntry{
+			CorrelationID: corrID,
+			ActorType:     "user",
+			ActorID:       "local-admin",
+			Action:        "aws_account.connect",
+			TargetType:    "aws_role",
+			TargetID:      req.ReadRoleARN,
+			Decision:      "denied",
+			Details:       map[string]any{"error": err.Error()},
+		})
+		writeError(w, http.StatusBadRequest, "AWS STS validation failed: "+err.Error())
+		return
+	}
+
+	encExtID, err := crypto.EncryptSecret(req.ExternalID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to encrypt external id")
+		return
+	}
+
+	acc := &store.AWSAccount{
+		AWSAccountID:        ident.AccountID,
+		Alias:               req.Alias,
+		ReadRoleARN:         req.ReadRoleARN,
+		WriteRoleARN:        req.WriteRoleARN,
+		ExternalIDHash:      crypto.HashExternalID(req.ExternalID),
+		ExternalIDEncrypted: encExtID,
+		EnabledRegions:      req.EnabledRegions,
+	}
+	if err := s.store.CreateAccount(r.Context(), acc); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to save account: "+err.Error())
+		return
+	}
+
+	_ = s.store.WriteAuditLog(r.Context(), store.AuditLogEntry{
+		CorrelationID: corrID,
+		ActorType:     "user",
+		ActorID:       "local-admin",
+		Action:        "aws_account.connect",
+		TargetType:    "aws_account",
+		TargetID:      acc.ID,
+		Decision:      "allowed",
+		Details:       map[string]any{"aws_account_id": ident.AccountID, "assumed_arn": ident.ARN},
+	})
+	s.hub.Broadcast("account.connected", acc)
+
+	writeJSON(w, http.StatusCreated, acc)
+}
+
+func (s *Server) handleListAccounts(w http.ResponseWriter, r *http.Request) {
+	accounts, err := s.store.ListAccounts(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if accounts == nil {
+		accounts = []store.AWSAccount{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"accounts": accounts})
+}
+
+func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := s.store.DeleteAccount(r.Context(), id); err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	_ = s.store.WriteAuditLog(r.Context(), store.AuditLogEntry{
+		CorrelationID: middleware.GetReqID(r.Context()),
+		ActorType:     "user",
+		ActorID:       "local-admin",
+		Action:        "aws_account.disconnect",
+		TargetType:    "aws_account",
+		TargetID:      id,
+		Decision:      "allowed",
+	})
+	writeJSON(w, http.StatusOK, map[string]string{"status": "disconnected"})
+}
+
+func (s *Server) handleSyncAccount(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	acc, err := s.store.GetAccount(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "account not found")
+		return
+	}
+
+	extID, err := crypto.DecryptSecret(acc.ExternalIDEncrypted)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to decrypt external id")
+		return
+	}
+
+	result, err := s.discovery.DiscoverAccount(r.Context(), acc.AWSAccountID, acc.ReadRoleARN, extID, acc.EnabledRegions)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "discovery failed: "+err.Error())
+		return
+	}
+
+	stats, err := s.store.ReconcileDiscovery(r.Context(), acc.ID, result)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "reconcile failed: "+err.Error())
+		return
+	}
+
+	_ = s.store.WriteAuditLog(r.Context(), store.AuditLogEntry{
+		CorrelationID: middleware.GetReqID(r.Context()),
+		ActorType:     "user",
+		ActorID:       "local-admin",
+		Action:        "aws_account.sync",
+		TargetType:    "aws_account",
+		TargetID:      acc.ID,
+		Decision:      "allowed",
+		Details:       map[string]any{"stats": stats, "warnings": result.Warnings},
+	})
+	s.hub.Broadcast("discovery.updated", map[string]any{"account_id": acc.ID, "stats": stats})
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"account_id": acc.ID,
+		"stats":      stats,
+		"warnings":   result.Warnings,
+		"synced_at":  result.SyncedAt,
+	})
+}
+
+func (s *Server) handleListResources(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	res, err := s.store.ListResources(r.Context(), store.ResourceFilter{
+		AccountID:      q.Get("account_id"),
+		Region:         q.Get("region"),
+		Service:        q.Get("service"),
+		OwnershipState: q.Get("ownership"),
+		Query:          q.Get("q"),
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if res == nil {
+		res = []store.Resource{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"resources": res, "count": len(res)})
+}
+
+func (s *Server) handleGetResource(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	detail, err := s.store.GetResourceDetail(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "resource not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}
+
+func (s *Server) handleGetGraph(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	graph, err := s.store.GetGraph(r.Context(), q.Get("account_id"), q.Get("region"))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if graph.Nodes == nil {
+		graph.Nodes = []store.Resource{}
+	}
+	if graph.Edges == nil {
+		graph.Edges = []store.ResourceEdge{}
+	}
+	writeJSON(w, http.StatusOK, graph)
+}
+
+func (s *Server) handleListAuditLogs(w http.ResponseWriter, r *http.Request) {
+	logs, err := s.store.ListAuditLogs(r.Context(), 50)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if logs == nil {
+		logs = []store.AuditLogEntry{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"audit_logs": logs})
+}

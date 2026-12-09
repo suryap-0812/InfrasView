@@ -1,0 +1,97 @@
+# ==========================================
+# Dependencies & Build Outputs (Node / Next.js)
+# ==========================================
+node_modules/
+.next/
+out/
+dist/
+build/
+coverage/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# ==========================================
+# Go Services (control-plane, discovery, infra, workflow)
+# ==========================================
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.txt
+bin/
+vendor/
+
+# ==========================================
+# Python / AI Engine (LangGraph, LiteLLM, Pydantic)
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ==========================================
+# OpenTofu / Terraform (Infrastructure & IaC Engine)
+# ==========================================
+.terraform/
+.tofu/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan.json
+*.tfvars
+!*.tfvars.example
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.workspaces/
+
+# ==========================================
+# Environment, Secrets & AWS Credentials
+# ==========================================
+.env
+.env.*
+!.env.example
+deployments/local/.env
+.aws/
+secrets/
+*.secrets.json
+*.pem
+*.key
+*.crt
+*.p12
+
+# ==========================================
+# Logs, Scan Reports & Temp Files
+# ==========================================
+*.log
+tmp/
+trivy-report*.json
+opa-report*.json
+
+# ==========================================
+# OS & IDE
+# ==========================================
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
