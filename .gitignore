@@ -51,6 +51,7 @@ htmlcov/
 *.tfstate
 *.tfstate.*
 *.tfplan
+tfplan
 tfplan.json
 *.tfvars
 !*.tfvars.example
@@ -61,6 +62,7 @@ override.tf.json
 *_override.tf
 *_override.tf.json
 .workspaces/
+.infraview-workspaces/
 
 # ==========================================
 # Environment, Secrets & AWS Credentials
