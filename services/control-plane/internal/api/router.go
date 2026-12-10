@@ -12,16 +12,18 @@ import (
 	"github.com/infraview/cloud-platform/services/control-plane/internal/store"
 	"github.com/infraview/cloud-platform/services/control-plane/internal/ws"
 	"github.com/infraview/cloud-platform/services/discovery-engine/pkg/discovery"
+	"github.com/infraview/cloud-platform/services/infrastructure-engine/pkg/infra"
 )
 
 type Server struct {
 	store     *store.Store
 	discovery *discovery.Service
+	infra     *infra.Engine
 	hub       *ws.Hub
 }
 
-func NewRouter(st *store.Store, disc *discovery.Service, hub *ws.Hub) http.Handler {
-	s := &Server{store: st, discovery: disc, hub: hub}
+func NewRouter(st *store.Store, disc *discovery.Service, inf *infra.Engine, hub *ws.Hub) http.Handler {
+	s := &Server{store: st, discovery: disc, infra: inf, hub: hub}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -38,6 +40,7 @@ func NewRouter(st *store.Store, disc *discovery.Service, hub *ws.Hub) http.Handl
 		r.Post("/accounts/external-id", s.handleGenerateExternalID)
 		r.Post("/accounts", s.handleConnectAccount)
 		r.Get("/accounts", s.handleListAccounts)
+		r.Patch("/accounts/{id}", s.handleUpdateAccount)
 		r.Delete("/accounts/{id}", s.handleDeleteAccount)
 		r.Post("/accounts/{id}/sync", s.handleSyncAccount)
 
@@ -45,6 +48,14 @@ func NewRouter(st *store.Store, disc *discovery.Service, hub *ws.Hub) http.Handl
 		r.Get("/resources/{id}", s.handleGetResource)
 		r.Get("/graph", s.handleGetGraph)
 		r.Get("/audit-logs", s.handleListAuditLogs)
+
+		r.Get("/stacks", s.handleListStacks)
+		r.Post("/stacks", s.handleSaveStack)
+		r.Post("/stacks/compile", s.handleCompileSpec)
+		r.Post("/stacks/{id}/plan", s.handlePlanStack)
+		r.Get("/stacks/{id}/deployments", s.handleListDeployments)
+		r.Post("/deployments/{id}/approve", s.handleApproveDeployment)
+		r.Post("/deployments/{id}/reject", s.handleRejectDeployment)
 
 		r.Get("/ws", s.hub.HandleWS)
 	})
@@ -173,6 +184,23 @@ func (s *Server) handleListAccounts(w http.ResponseWriter, r *http.Request) {
 		accounts = []store.AWSAccount{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"accounts": accounts})
+}
+
+func (s *Server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	var req struct {
+		WriteRoleARN string `json:"write_role_arn"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	acc, err := s.store.UpdateAccountWriteRole(r.Context(), id, req.WriteRoleARN)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "account not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, acc)
 }
 
 func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {

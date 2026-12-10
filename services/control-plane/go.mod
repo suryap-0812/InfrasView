@@ -8,6 +8,7 @@ require (
 	github.com/gorilla/websocket v1.5.3
 	github.com/infraview/cloud-platform/packages/cloud-schema v0.0.0
 	github.com/infraview/cloud-platform/services/discovery-engine v0.0.0
+	github.com/infraview/cloud-platform/services/infrastructure-engine v0.0.0
 	github.com/jackc/pgx/v5 v5.7.4
 )
 
@@ -46,3 +47,5 @@ require (
 replace github.com/infraview/cloud-platform/packages/cloud-schema => ../../packages/cloud-schema
 
 replace github.com/infraview/cloud-platform/services/discovery-engine => ../discovery-engine
+
+replace github.com/infraview/cloud-platform/services/infrastructure-engine => ../infrastructure-engine

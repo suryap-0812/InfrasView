@@ -15,6 +15,7 @@ import (
 	"github.com/infraview/cloud-platform/services/control-plane/internal/store"
 	"github.com/infraview/cloud-platform/services/control-plane/internal/ws"
 	"github.com/infraview/cloud-platform/services/discovery-engine/pkg/discovery"
+	"github.com/infraview/cloud-platform/services/infrastructure-engine/pkg/infra"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -75,11 +76,12 @@ func main() {
 
 	st := store.New(pool)
 	disc := discovery.NewService()
+	inf := infra.NewEngine()
 	hub := ws.NewHub()
 
 	srv := &http.Server{
 		Addr:         ":" + port,
-		Handler:      api.NewRouter(st, disc, hub),
+		Handler:      api.NewRouter(st, disc, inf, hub),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 120 * time.Second,
 	}

@@ -161,6 +161,17 @@ func (s *Store) DeleteAccount(ctx context.Context, id string) error {
 	return nil
 }
 
+func (s *Store) UpdateAccountWriteRole(ctx context.Context, id, writeRoleARN string) (*AWSAccount, error) {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE aws_accounts SET write_role_arn = NULLIF($2, ''), updated_at = NOW()
+		WHERE id = $1
+	`, id, writeRoleARN)
+	if err != nil {
+		return nil, err
+	}
+	return s.GetAccount(ctx, id)
+}
+
 type SyncStats struct {
 	ResourcesUpserted int `json:"resources_upserted"`
 	ResourcesDeleted  int `json:"resources_deleted"`
@@ -384,7 +395,7 @@ func (s *Store) GetResourceDetail(ctx context.Context, id string) (*ResourceDeta
 	}
 	defer rows.Close()
 
-	var edges []ResourceEdge
+	edges := []ResourceEdge{}
 	for rows.Next() {
 		var e ResourceEdge
 		var metaRaw []byte
@@ -432,7 +443,7 @@ func (s *Store) GetGraph(ctx context.Context, accountID, region string) (*GraphP
 	}
 	defer rows.Close()
 
-	var edges []ResourceEdge
+	edges := []ResourceEdge{}
 	for rows.Next() {
 		var e ResourceEdge
 		var metaRaw []byte

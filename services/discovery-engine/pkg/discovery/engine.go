@@ -27,3 +27,7 @@ func (s *Service) ValidateRole(ctx context.Context, roleARN, externalID, region 
 func (s *Service) DiscoverAccount(ctx context.Context, accountID, roleARN, externalID string, regions []string) (*cloudschema.DiscoveryResult, error) {
 	return s.engine.DiscoverAccount(ctx, accountID, roleARN, externalID, regions)
 }
+
+func (s *Service) AssumeRoleEnv(ctx context.Context, roleARN, externalID, region string) ([]string, error) {
+	return stsauth.AssumeRoleEnv(ctx, roleARN, externalID, region)
+}

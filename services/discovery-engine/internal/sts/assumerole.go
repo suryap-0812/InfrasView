@@ -66,3 +66,41 @@ func ValidateRole(ctx context.Context, roleARN, externalID, region string) (*Ide
 		UserID:    aws.ToString(out.UserId),
 	}, nil
 }
+
+// AssumeRoleEnv calls sts:AssumeRole and returns temporary AWS_* environment variables
+// for subprocesses such as OpenTofu.
+func AssumeRoleEnv(ctx context.Context, roleARN, externalID, region string) ([]string, error) {
+	if roleARN == "" {
+		return nil, fmt.Errorf("roleARN is required")
+	}
+	if externalID == "" {
+		return nil, fmt.Errorf("externalID is required")
+	}
+	if region == "" {
+		region = "us-east-1"
+	}
+
+	baseCfg, err := config.LoadDefaultConfig(ctx, config.WithRegion(region))
+	if err != nil {
+		return nil, fmt.Errorf("load base aws config: %w", err)
+	}
+
+	stsClient := sts.NewFromConfig(baseCfg)
+	out, err := stsClient.AssumeRole(ctx, &sts.AssumeRoleInput{
+		RoleArn:         aws.String(roleARN),
+		RoleSessionName: aws.String(fmt.Sprintf("infraview-tofu-%d", time.Now().Unix())),
+		ExternalId:      aws.String(externalID),
+		DurationSeconds: aws.Int32(3600),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sts AssumeRole failed: %w", err)
+	}
+
+	return []string{
+		"AWS_ACCESS_KEY_ID=" + aws.ToString(out.Credentials.AccessKeyId),
+		"AWS_SECRET_ACCESS_KEY=" + aws.ToString(out.Credentials.SecretAccessKey),
+		"AWS_SESSION_TOKEN=" + aws.ToString(out.Credentials.SessionToken),
+		"AWS_REGION=" + region,
+		"AWS_DEFAULT_REGION=" + region,
+	}, nil
+}
