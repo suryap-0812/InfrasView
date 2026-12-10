@@ -57,6 +57,8 @@ func NewRouter(st *store.Store, disc *discovery.Service, inf *infra.Engine, hub 
 		r.Post("/deployments/{id}/approve", s.handleApproveDeployment)
 		r.Post("/deployments/{id}/reject", s.handleRejectDeployment)
 
+		r.Post("/ai/chat", s.handleAIChat)
+
 		r.Get("/ws", s.hub.HandleWS)
 	})
 
