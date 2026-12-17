@@ -1,0 +1,26 @@
+# syntax=docker/dockerfile:1
+
+FROM golang:1.27-alpine AS builder
+RUN apk add --no-cache git ca-certificates
+WORKDIR /src
+
+COPY packages/cloud-schema/go.mod packages/cloud-schema/go.sum* ./packages/cloud-schema/
+COPY services/workflow-engine/go.mod services/workflow-engine/go.sum* ./services/workflow-engine/
+
+RUN --mount=type=cache,target=/go/pkg/mod \
+    cd services/workflow-engine && go mod download
+
+COPY packages/cloud-schema ./packages/cloud-schema
+COPY services/workflow-engine ./services/workflow-engine
+
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    cd services/workflow-engine && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
+    -o /out/workflow-worker ./cmd/worker
+
+FROM gcr.io/distroless/static-debian12:nonroot AS runtime
+COPY --from=builder /out/workflow-worker /usr/local/bin/workflow-worker
+
+USER nonroot:nonroot
+ENTRYPOINT ["/usr/local/bin/workflow-worker"]

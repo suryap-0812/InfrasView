@@ -1,8 +1,10 @@
 import { create } from 'zustand';
 import type { InfraSpec } from '@/lib/types';
 
+export type AppMode = 'explorer' | 'builder' | 'intelligence';
+
 interface ExplorerState {
-  mode: 'explorer' | 'builder';
+  mode: AppMode;
   activeAccountId: string;
   activeRegion: string;
   serviceFilter: string;
@@ -10,10 +12,11 @@ interface ExplorerState {
   selectedResourceId: string | null;
   connectModalOpen: boolean;
   aiDrawerOpen: boolean;
+  aiPrefillPrompt: string | null;
   pendingBuilderSpec: InfraSpec | null;
   wsConnected: boolean;
 
-  setMode: (mode: 'explorer' | 'builder') => void;
+  setMode: (mode: AppMode) => void;
   setActiveAccountId: (id: string) => void;
   setActiveRegion: (region: string) => void;
   setServiceFilter: (service: string) => void;
@@ -21,6 +24,8 @@ interface ExplorerState {
   setSelectedResourceId: (id: string | null) => void;
   setConnectModalOpen: (open: boolean) => void;
   setAiDrawerOpen: (open: boolean) => void;
+  setAiPrefillPrompt: (prompt: string | null) => void;
+  openAiWithPrompt: (prompt: string) => void;
   setPendingBuilderSpec: (spec: InfraSpec | null) => void;
   setWsConnected: (connected: boolean) => void;
 }
@@ -34,6 +39,7 @@ export const useExplorerStore = create<ExplorerState>((set) => ({
   selectedResourceId: null,
   connectModalOpen: false,
   aiDrawerOpen: false,
+  aiPrefillPrompt: null,
   pendingBuilderSpec: null,
   wsConnected: false,
 
@@ -42,9 +48,20 @@ export const useExplorerStore = create<ExplorerState>((set) => ({
   setActiveRegion: (activeRegion) => set({ activeRegion }),
   setServiceFilter: (serviceFilter) => set({ serviceFilter }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
-  setSelectedResourceId: (selectedResourceId) => set({ selectedResourceId }),
+  setSelectedResourceId: (selectedResourceId) =>
+    set((state) => ({
+      selectedResourceId,
+      aiDrawerOpen: selectedResourceId ? false : state.aiDrawerOpen,
+    })),
   setConnectModalOpen: (connectModalOpen) => set({ connectModalOpen }),
-  setAiDrawerOpen: (aiDrawerOpen) => set({ aiDrawerOpen }),
+  setAiDrawerOpen: (aiDrawerOpen) =>
+    set((state) => ({
+      aiDrawerOpen,
+      selectedResourceId: aiDrawerOpen ? null : state.selectedResourceId,
+    })),
+  setAiPrefillPrompt: (aiPrefillPrompt) => set({ aiPrefillPrompt }),
+  openAiWithPrompt: (prompt) =>
+    set({ aiPrefillPrompt: prompt, aiDrawerOpen: true, selectedResourceId: null }),
   setPendingBuilderSpec: (pendingBuilderSpec) => set({ pendingBuilderSpec }),
   setWsConnected: (wsConnected) => set({ wsConnected }),
 }));

@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infraview.io/schemas/graph-schema/v1/schema.json",
+  "title": "InfraView Graph & InfraSpec Schema",
+  "description": "Canonical JSON Schema for InfraView discovered cloud topology graphs and Visual Builder InfraSpec definitions.",
+  "type": "object",
+  "properties": {
+    "graph": {
+      "$ref": "#/$defs/GraphPayload"
+    },
+    "infra_spec": {
+      "$ref": "#/$defs/InfraSpec"
+    }
+  },
+  "$defs": {
+    "OwnershipState": {
+      "type": "string",
+      "enum": ["discovered", "managed", "external", "drifted"]
+    },
+    "EdgeType": {
+      "type": "string",
+      "enum": [
+        "CONTAINS",
+        "ATTACHED_TO",
+        "SECURED_BY",
+        "ROUTES_TO",
+        "ASSUMES_ROLE",
+        "EXPOSES",
+        "CONNECTS_TO"
+      ]
+    },
+    "BuilderResourceType": {
+      "type": "string",
+      "enum": [
+        "aws_vpc",
+        "aws_subnet",
+        "aws_security_group",
+        "aws_instance",
+        "aws_s3_bucket",
+        "aws_db_instance"
+      ]
+    },
+    "NodePosition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" }
+      }
+    },
+    "ResourceNode": {
+      "type": "object",
+      "required": ["id", "region", "service", "resource_type", "native_id", "name", "status"],
+      "properties": {
+        "id": { "type": "string" },
+        "account_id": { "type": "string" },
+        "region": { "type": "string" },
+        "service": { "type": "string" },
+        "resource_type": { "type": "string" },
+        "native_id": { "type": "string" },
+        "arn": { "type": "string" },
+        "name": { "type": "string" },
+        "status": { "type": "string" },
+        "ownership": { "$ref": "#/$defs/OwnershipState" },
+        "attributes": { "type": "object" },
+        "tags": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "config_hash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "ResourceEdge": {
+      "type": "object",
+      "required": ["source_id", "target_id", "edge_type"],
+      "properties": {
+        "id": { "type": "string" },
+        "source_id": { "type": "string" },
+        "target_id": { "type": "string" },
+        "edge_type": { "$ref": "#/$defs/EdgeType" },
+        "metadata": { "type": "object" }
+      }
+    },
+    "GraphPayload": {
+      "type": "object",
+      "required": ["nodes", "edges"],
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ResourceNode" }
+        },
+        "edges": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ResourceEdge" }
+        }
+      }
+    },
+    "SpecNode": {
+      "type": "object",
+      "required": ["id", "type", "label", "config"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+        },
+        "type": { "$ref": "#/$defs/BuilderResourceType" },
+        "label": { "type": "string" },
+        "config": { "type": "object" },
+        "ui": { "$ref": "#/$defs/NodePosition" }
+      }
+    },
+    "SpecEdge": {
+      "type": "object",
+      "required": ["from", "to", "type"],
+      "properties": {
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "type": { "type": "string" }
+      }
+    },
+    "InfraSpec": {
+      "type": "object",
+      "required": ["spec_version", "name", "account_id", "region", "nodes"],
+      "properties": {
+        "spec_version": { "type": "string" },
+        "stack_id": { "type": "string" },
+        "name": { "type": "string", "minLength": 1 },
+        "account_id": { "type": "string", "minLength": 1 },
+        "region": { "type": "string", "minLength": 1 },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/SpecNode" }
+        },
+        "edges": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SpecEdge" }
+        }
+      }
+    }
+  }
+}

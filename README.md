@@ -21,9 +21,9 @@ InfraView is an AI-powered, visual **AWS Cloud Control Plane** inspired by n8n's
 | **Milestone 0** | Monorepo scaffold, Docker Compose (`postgres:17`, `redis`, `opa`), initial SQL schema & OPA baseline policy | Implemented |
 | **Milestone 1** | Cross-account IAM CloudFormation template, Go `discovery-engine` (STS + multi-region AWS SDK v2), Go `control-plane` API & WebSocket hub | Implemented |
 | **Milestone 2** | Next.js IDE (`apps/web`), React Flow canvas, ELK.js auto-layout, Resource Inspector, Account onboarding modal, live WebSocket updates | Implemented |
-| **Milestone 3** | Visual Builder, `InfraSpec` → HCL compiler, OpenTofu `plan`/`apply`, OPA/Trivy gates, Temporal approval workflow | Planned |
-| **Milestone 4** | Python `ai-engine` (LangGraph + LiteLLM/Ollama) with read-only Control Plane tools | Planned |
-| **Milestone 5** | CloudWatch metrics, Cost Explorer, drift detection, OpenTelemetry/Prometheus/Grafana, ECS Fargate deployment | Planned |
+| **Milestone 3** | Visual Builder, `InfraSpec` → HCL compiler, OpenTofu `plan`/`apply`, OPA/Trivy gates, STS `WriteRoleARN` | Implemented |
+| **Milestone 4** | Python `ai-engine` (LangGraph + LiteLLM/Ollama) with read-only Control Plane tools & Builder handoff | Implemented |
+| **Milestone 5** | CloudWatch metrics, Cost Explorer, CloudTrail history, drift detection, Temporal `workflow-engine`, Prometheus/Docker/Terraform/CI | Implemented |
 
 ---
 

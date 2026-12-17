@@ -38,6 +38,55 @@ class TestAIEngineGraph(unittest.TestCase):
             self.assertEqual(res.agent, "Security Analyst")
             self.assertGreaterEqual(len(res.findings), 2)
 
+    def test_cost_analyst_uses_account_cost_tool(self):
+        mock_graph = {
+            "nodes": [
+                {
+                    "id": "1",
+                    "resource_type": "aws_instance",
+                    "name": "stopped-worker",
+                    "native_id": "i-0123",
+                    "status": "stopped",
+                    "attributes": {},
+                }
+            ],
+            "edges": [],
+        }
+        mock_cost = {
+            "currency": "USD",
+            "total_cost": 42.50,
+            "services": [{"service": "Amazon EC2", "amount": 30.00, "unit": "USD"}],
+            "daily": [],
+        }
+        with (
+            patch("app.graph.fetch_graph", new=AsyncMock(return_value=mock_graph)),
+            patch("app.graph.fetch_accounts", new=AsyncMock(return_value=[{"id": "acc-1", "aws_account_id": "123456789012"}])),
+            patch("app.graph.fetch_account_cost", new=AsyncMock(return_value=mock_cost)),
+        ):
+            res = asyncio.run(run_ai_engineer("acc-1", "", "How can I optimize my AWS cost?"))
+            self.assertEqual(res.agent, "Cost Analyst")
+            self.assertEqual(res.intent, "cost_optimize")
+            self.assertIn("42.50 USD", res.reply)
+            self.assertTrue(any("Stopped EC2" in f.title for f in res.findings))
+
+    def test_configuration_analyst_uses_audit_logs_tool(self):
+        mock_graph = {
+            "nodes": [{"id": "1", "resource_type": "aws_vpc", "name": "main-vpc"}],
+            "edges": [{"source_id": "1", "target_id": "2", "edge_type": "DEPLOYED_IN"}],
+        }
+        mock_logs = [
+            {"action": "stack.drift_check", "decision": "allowed"},
+        ]
+        with (
+            patch("app.graph.fetch_graph", new=AsyncMock(return_value=mock_graph)),
+            patch("app.graph.fetch_accounts", new=AsyncMock(return_value=[])),
+            patch("app.graph.fetch_audit_logs", new=AsyncMock(return_value=mock_logs)),
+        ):
+            res = asyncio.run(run_ai_engineer("", "", "Explain the current architecture and recent changes"))
+            self.assertEqual(res.agent, "Configuration Analyst")
+            self.assertEqual(res.intent, "explain_infra")
+            self.assertIn("stack.drift_check", res.reply)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -112,19 +112,27 @@ function BuilderNode({ data, selected }: NodeProps) {
 
   return (
     <div
-      className={`w-[220px] rounded-lg border border-l-4 bg-zinc-900/95 px-3 py-2.5 shadow-lg ${
+      className={`group w-[224px] rounded-lg border border-l-4 bg-zinc-900/95 px-3 py-2.5 shadow-lg transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] ${
         item.accent.split(' ')[0]
-      } ${selected ? 'border-blue-500 ring-2 ring-blue-500/30' : 'border-zinc-800'}`}
+      } ${selected ? 'border-blue-500 ring-2 ring-blue-500/30' : 'border-zinc-800 hover:border-zinc-700'}`}
     >
-      <Handle type="target" position={Position.Left} className="!h-2.5 !w-2.5 !bg-zinc-400" />
+      <Handle
+        type="target"
+        position={Position.Left}
+        className="!h-1.5 !w-1.5 !border-zinc-900 !bg-zinc-500/70 !opacity-60 transition-opacity duration-150 group-hover:!opacity-100"
+      />
       <div className="flex items-center gap-2">
         <Icon className={`h-4 w-4 shrink-0 ${item.accent.split(' ')[1]}`} />
         <div className="min-w-0">
           <div className="truncate text-xs font-semibold text-zinc-100">{d.label}</div>
-          <div className="truncate font-mono text-[10px] text-zinc-400">{d.resourceType}</div>
+          <div className="truncate font-mono text-[11px] text-zinc-400">{d.resourceType}</div>
         </div>
       </div>
-      <Handle type="source" position={Position.Right} className="!h-2.5 !w-2.5 !bg-zinc-400" />
+      <Handle
+        type="source"
+        position={Position.Right}
+        className="!h-1.5 !w-1.5 !border-zinc-900 !bg-zinc-500/70 !opacity-60 transition-opacity duration-150 group-hover:!opacity-100"
+      />
     </div>
   );
 }
@@ -146,23 +154,23 @@ export function BuilderView() {
   const [stackName, setStackName] = useState('infraview-app-stack');
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([
     {
-      id: 'vpc_main',
-      type: 'builderNode',
-      position: { x: 80, y: 120 },
-      data: {
-        resourceType: 'aws_vpc',
-        label: 'Main VPC',
-        config: { cidr_block: '10.0.0.0/16', enable_dns_hostnames: true },
-      },
-    },
-    {
       id: 'sg_web',
       type: 'builderNode',
-      position: { x: 380, y: 120 },
+      position: { x: 80, y: 120 },
       data: {
         resourceType: 'aws_security_group',
         label: 'Web Security Group',
         config: { name: 'web-sg', ingress_port: 443, ingress_cidr: '10.0.0.0/16' },
+      },
+    },
+    {
+      id: 'vpc_main',
+      type: 'builderNode',
+      position: { x: 380, y: 120 },
+      data: {
+        resourceType: 'aws_vpc',
+        label: 'Main VPC',
+        config: { cidr_block: '10.0.0.0/16', enable_dns_hostnames: true },
       },
     },
   ]);
@@ -172,6 +180,8 @@ export function BuilderView() {
       source: 'sg_web',
       target: 'vpc_main',
       label: 'DEPLOYED_IN',
+      labelStyle: { fill: '#a1a1aa', fontSize: 11, fontWeight: 500 },
+      labelBgStyle: { fill: '#09090b', fillOpacity: 0.85 },
       markerEnd: { type: MarkerType.ArrowClosed, color: '#38bdf8' },
       style: { stroke: '#38bdf8', strokeWidth: 1.5 },
     },
@@ -374,7 +384,7 @@ export function BuilderView() {
               <button
                 key={item.type}
                 onClick={() => addNodeFromPalette(item)}
-                className="flex w-full items-center justify-between rounded-md border border-zinc-800 bg-zinc-900/70 px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-900"
+                className="ui-press ui-hover-surface flex w-full items-center justify-between rounded-md border border-zinc-800 bg-zinc-900/70 px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-900"
               >
                 <span className="flex items-center gap-2">
                   <Icon className={`h-4 w-4 ${item.accent.split(' ')[1]}`} />
@@ -389,7 +399,7 @@ export function BuilderView() {
           <button
             onClick={() => compileMutation.mutate()}
             disabled={compileMutation.isPending}
-            className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+            className="ui-press flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
           >
             <Code2 className="h-3.5 w-3.5" />
             Compile HCL
@@ -397,7 +407,7 @@ export function BuilderView() {
           <button
             onClick={() => planMutation.mutate()}
             disabled={planMutation.isPending}
-            className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-blue-600 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
+            className="ui-press flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-blue-600 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
           >
             {planMutation.isPending ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -440,7 +450,7 @@ export function BuilderView() {
             <button
               key={id}
               onClick={() => setTab(id as 'props' | 'hcl' | 'deploy')}
-              className={`flex flex-1 items-center justify-center gap-1.5 py-2.5 text-xs font-medium transition ${
+              className={`ui-press flex flex-1 items-center justify-center gap-1.5 py-2.5 text-xs font-medium transition-[color,border-color,transform] duration-150 ${
                 tab === id
                   ? 'border-b-2 border-blue-500 text-blue-400'
                   : 'text-zinc-400 hover:text-zinc-200'
@@ -463,7 +473,7 @@ export function BuilderView() {
                     <span className="font-mono text-[11px] text-zinc-400">{selectedNode.id}</span>
                     <button
                       onClick={removeSelectedNode}
-                      className="flex items-center gap-1 rounded px-2 py-1 text-[11px] text-rose-400 hover:bg-rose-950/50"
+                      className="ui-press flex items-center gap-1 rounded px-2 py-1 text-[11px] text-rose-400 hover:bg-rose-950/50"
                     >
                       <Trash2 className="h-3 w-3" /> Delete
                     </button>
@@ -485,12 +495,30 @@ export function BuilderView() {
                             {k}
                           </label>
                           {typeof v === 'boolean' ? (
-                            <input
-                              type="checkbox"
-                              checked={v}
-                              onChange={(e) => updateSelectedConfig(k, e.target.checked)}
-                              className="h-4 w-4 accent-blue-600"
-                            />
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={v}
+                              onClick={() => updateSelectedConfig(k, !v)}
+                              className={`ui-press flex items-center gap-2.5 rounded-md border px-2.5 py-1.5 text-xs transition-[background-color,border-color] duration-150 ${
+                                v
+                                  ? 'border-blue-500/40 bg-blue-950/30 text-blue-200'
+                                  : 'border-zinc-800 bg-zinc-900 text-zinc-400'
+                              }`}
+                            >
+                              <span
+                                className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors duration-150 ${
+                                  v ? 'bg-blue-600' : 'bg-zinc-700'
+                                }`}
+                              >
+                                <span
+                                  className={`inline-block h-3 w-3 rounded-full bg-white transition-transform duration-150 ease-[var(--ease-out)] ${
+                                    v ? 'translate-x-3.5' : 'translate-x-0.5'
+                                  }`}
+                                />
+                              </span>
+                              <span className="font-mono text-[11px]">{v ? 'true' : 'false'}</span>
+                            </button>
                           ) : (
                             <input
                               type={typeof v === 'number' ? 'number' : 'text'}
@@ -546,7 +574,7 @@ export function BuilderView() {
                     <button
                       onClick={() => writeRoleMutation.mutate()}
                       disabled={!writeRoleInput.trim() || writeRoleMutation.isPending}
-                      className="h-7 rounded bg-amber-600 px-2.5 text-[11px] font-medium text-white hover:bg-amber-500 disabled:opacity-50"
+                      className="ui-press h-7 rounded bg-amber-600 px-2.5 text-[11px] font-medium text-white hover:bg-amber-500 disabled:opacity-50"
                     >
                       Save
                     </button>
@@ -627,7 +655,7 @@ export function BuilderView() {
                       <button
                         onClick={() => approveMutation.mutate(deployment.id)}
                         disabled={approveMutation.isPending}
-                        className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md bg-emerald-600 font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+                        className="ui-press flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md bg-emerald-600 font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         Approve &amp; Apply
@@ -635,7 +663,7 @@ export function BuilderView() {
                       <button
                         onClick={() => rejectMutation.mutate(deployment.id)}
                         disabled={rejectMutation.isPending}
-                        className="flex h-8 items-center justify-center gap-1 rounded-md border border-zinc-700 px-3 text-zinc-300 hover:bg-zinc-900"
+                        className="ui-press flex h-8 items-center justify-center gap-1 rounded-md border border-zinc-700 px-3 text-zinc-300 hover:bg-zinc-900"
                       >
                         <XCircle className="h-3.5 w-3.5" />
                         Reject

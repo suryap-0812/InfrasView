@@ -1,10 +1,16 @@
 import type {
   AIChatResponse,
   AWSAccount,
+  AccountCostResponse,
+  AuditLogEntry,
   DeploymentRecord,
+  DriftResult,
   GraphPayload,
   InfraSpec,
+  IntelligenceFindingsResponse,
   ResourceDetail,
+  ResourceHistoryResponse,
+  ResourceMetricsResponse,
   StackRecord,
 } from './types';
 
@@ -108,5 +114,39 @@ export const api = {
     request<AIChatResponse>('/api/v1/ai/chat', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+
+  getResourceMetrics: (id: string) =>
+    request<ResourceMetricsResponse>(`/api/v1/resources/${id}/metrics`),
+
+  getResourceHistory: (id: string) =>
+    request<ResourceHistoryResponse>(`/api/v1/resources/${id}/history`),
+
+  getAccountCost: (accountId: string) =>
+    request<AccountCostResponse>(`/api/v1/accounts/${accountId}/cost`),
+
+  getIntelligenceFindings: (params?: { accountId?: string; region?: string }) => {
+    const sp = new URLSearchParams();
+    if (params?.accountId) sp.set('account_id', params.accountId);
+    if (params?.region) sp.set('region', params.region);
+    const qs = sp.toString();
+    return request<IntelligenceFindingsResponse>(
+      `/api/v1/intelligence/findings${qs ? `?${qs}` : ''}`
+    );
+  },
+
+  listAuditLogs: () =>
+    request<{ audit_logs: AuditLogEntry[] }>('/api/v1/audit-logs'),
+
+  listStacks: (accountId?: string) => {
+    const sp = new URLSearchParams();
+    if (accountId) sp.set('account_id', accountId);
+    const qs = sp.toString();
+    return request<{ stacks: StackRecord[] }>(`/api/v1/stacks${qs ? `?${qs}` : ''}`);
+  },
+
+  checkStackDrift: (stackId: string) =>
+    request<DriftResult>(`/api/v1/stacks/${stackId}/drift`, {
+      method: 'POST',
     }),
 };

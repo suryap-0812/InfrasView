@@ -1,0 +1,39 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    environment: production
+    service: infraview
+
+scrape_configs:
+  - job_name: "control-plane"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["control-plane.infraview.local:8080"]
+        labels:
+          component: control-plane
+
+  - job_name: "ai-engine"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["ai-engine.infraview.local:8000"]
+        labels:
+          component: ai-engine
+
+  - job_name: "workflow-engine"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["workflow-engine.infraview.local:9090"]
+        labels:
+          component: workflow-engine
+
+  - job_name: "opa"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["opa.infraview.local:8181"]
+        labels:
+          component: opa
+
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]

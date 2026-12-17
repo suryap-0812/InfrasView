@@ -56,8 +56,8 @@ export function ConnectAccountModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-xl border border-zinc-800 bg-zinc-950 p-5 shadow-2xl">
+    <div className="ui-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+      <div className="ui-modal-panel w-full max-w-lg rounded-xl border border-zinc-800 bg-zinc-950 p-5 shadow-2xl">
         <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-blue-400" />
@@ -67,7 +67,7 @@ export function ConnectAccountModal() {
           </div>
           <button
             onClick={() => setConnectModalOpen(false)}
-            className="rounded p-1 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+            className="ui-press rounded p-1 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
           >
             <X className="h-4 w-4" />
           </button>
@@ -87,7 +87,7 @@ export function ConnectAccountModal() {
               <button
                 type="button"
                 onClick={copyExtId}
-                className="flex h-9 items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-3 text-zinc-200 hover:bg-zinc-800"
+                className="ui-press flex h-9 items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-3 text-zinc-200 hover:bg-zinc-800"
               >
                 {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
                 {copied ? 'Copied' : 'Copy'}
@@ -153,14 +153,14 @@ export function ConnectAccountModal() {
         <div className="mt-5 flex justify-end gap-2 border-t border-zinc-800 pt-3">
           <button
             onClick={() => setConnectModalOpen(false)}
-            className="h-8 rounded-md border border-zinc-700 px-3 text-xs text-zinc-300 hover:bg-zinc-900"
+            className="ui-press h-8 rounded-md border border-zinc-700 px-3 text-xs text-zinc-300 hover:bg-zinc-900"
           >
             Cancel
           </button>
           <button
             disabled={connectMutation.isPending || !alias || !readRoleArn || !externalId}
             onClick={() => connectMutation.mutate()}
-            className="flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-4 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
+            className="ui-press flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-4 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
           >
             {connectMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Validate & Connect

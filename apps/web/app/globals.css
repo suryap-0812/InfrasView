@@ -3,6 +3,11 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+
+  /* Emil Kowalski design-engineering easing curves */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @theme inline {
@@ -23,4 +28,119 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+/* Tactile press feedback for interactive controls */
+.ui-press {
+  transition-property: transform, background-color, border-color, color, opacity;
+  transition-duration: 160ms;
+  transition-timing-function: var(--ease-out);
+}
+
+.ui-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Hover lift/highlight gated to fine pointer devices */
+@media (hover: hover) and (pointer: fine) {
+  .ui-hover-surface {
+    transition-property: transform, background-color, border-color, box-shadow;
+    transition-duration: 180ms;
+    transition-timing-function: var(--ease-out);
+  }
+
+  .ui-hover-surface:hover {
+    border-color: rgb(82 82 91);
+  }
+}
+
+/* Smooth modal/dialog entrance (never scale(0)) */
+.ui-modal-backdrop {
+  opacity: 1;
+  transition: opacity 200ms var(--ease-out);
+}
+
+@starting-style {
+  .ui-modal-backdrop {
+    opacity: 0;
+  }
+}
+
+.ui-modal-panel {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  transform-origin: center;
+  transition:
+    opacity 220ms var(--ease-out),
+    transform 220ms var(--ease-out);
+}
+
+@starting-style {
+  .ui-modal-panel {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+}
+
+/* Smooth right-side drawer entrance */
+.ui-drawer-right {
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    opacity 240ms var(--ease-drawer),
+    transform 280ms var(--ease-drawer);
+}
+
+@starting-style {
+  .ui-drawer-right {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+/* Subtle content enter (e.g. cards, findings, chat turns) */
+.ui-enter {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+
+@starting-style {
+  .ui-enter {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Respect reduced motion: keep opacity fades, remove transform motion */
+@media (prefers-reduced-motion: reduce) {
+  .ui-press,
+  .ui-hover-surface,
+  .ui-modal-panel,
+  .ui-drawer-right,
+  .ui-enter {
+    transition-property: opacity, background-color, border-color, color;
+    transition-duration: 150ms;
+  }
+
+  .ui-press:active:not(:disabled) {
+    transform: none;
+  }
+
+  @starting-style {
+    .ui-modal-panel,
+    .ui-drawer-right,
+    .ui-enter {
+      transform: none;
+    }
+  }
+}
+
+/* Override React Flow default transition: all on controls */
+.react-flow__controls-button {
+  transition-property: background-color, border-color, color;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Bot, Loader2, Send, Sparkles, Wand2, X } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -24,6 +24,8 @@ export function AiEngineerDrawer() {
   const {
     aiDrawerOpen,
     setAiDrawerOpen,
+    aiPrefillPrompt,
+    setAiPrefillPrompt,
     activeAccountId,
     activeRegion,
     setPendingBuilderSpec,
@@ -32,6 +34,13 @@ export function AiEngineerDrawer() {
 
   const [input, setInput] = useState('');
   const [turns, setTurns] = useState<ChatTurn[]>([]);
+
+  useEffect(() => {
+    if (aiDrawerOpen && aiPrefillPrompt) {
+      setInput(aiPrefillPrompt);
+      setAiPrefillPrompt(null);
+    }
+  }, [aiDrawerOpen, aiPrefillPrompt, setAiPrefillPrompt]);
 
   const chatMutation = useMutation({
     mutationFn: (message: string) =>
@@ -64,7 +73,7 @@ export function AiEngineerDrawer() {
   };
 
   return (
-    <aside className="flex h-full w-[420px] shrink-0 flex-col border-l border-zinc-800 bg-zinc-950">
+    <aside className="ui-drawer-right flex h-full w-[420px] shrink-0 flex-col border-l border-zinc-800 bg-zinc-950">
       <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
         <div className="flex items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded-md bg-violet-600/20 text-violet-400">
@@ -79,7 +88,7 @@ export function AiEngineerDrawer() {
         </div>
         <button
           onClick={() => setAiDrawerOpen(false)}
-          className="rounded p-1 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+          className="ui-press rounded p-1 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
         >
           <X className="h-4 w-4" />
         </button>
@@ -97,7 +106,7 @@ export function AiEngineerDrawer() {
                 <button
                   key={p}
                   onClick={() => send(p)}
-                  className="rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-left text-[11px] text-zinc-300 hover:border-violet-500/50 hover:text-white"
+                  className="ui-press ui-hover-surface rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-left text-[11px] text-zinc-300 hover:border-violet-500/50 hover:text-white"
                 >
                   {p}
                 </button>
@@ -109,7 +118,7 @@ export function AiEngineerDrawer() {
         {turns.map((t, idx) => (
           <div
             key={idx}
-            className={`rounded-lg border p-3 ${
+            className={`ui-enter rounded-lg border p-3 ${
               t.role === 'user'
                 ? 'ml-8 border-blue-900/60 bg-blue-950/30 text-zinc-100'
                 : 'mr-4 border-zinc-800 bg-zinc-900/70 text-zinc-200'
@@ -142,7 +151,7 @@ export function AiEngineerDrawer() {
             {t.meta?.draft_spec && (
               <button
                 onClick={() => loadInBuilder(t.meta!.draft_spec!)}
-                className="mt-3 flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-violet-600 text-xs font-medium text-white hover:bg-violet-500"
+                className="ui-press mt-3 flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-violet-600 text-xs font-medium text-white hover:bg-violet-500"
               >
                 <Wand2 className="h-3.5 w-3.5" />
                 Load into Builder ({t.meta.draft_spec.nodes.length} resources)
@@ -181,7 +190,7 @@ export function AiEngineerDrawer() {
         <button
           type="submit"
           disabled={!input.trim() || chatMutation.isPending}
-          className="flex h-9 w-9 items-center justify-center rounded-md bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+          className="ui-press flex h-9 w-9 items-center justify-center rounded-md bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
         >
           <Send className="h-3.5 w-3.5" />
         </button>

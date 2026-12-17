@@ -12,24 +12,33 @@ export function useControlPlaneWS() {
   useEffect(() => {
     const wsUrl = API_BASE.replace(/^http/, 'ws') + '/api/v1/ws';
     let ws: WebSocket | null = null;
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let unmounted = false;
 
     const connect = () => {
       if (unmounted) return;
-      ws = new WebSocket(wsUrl);
+      const socket = new WebSocket(wsUrl);
+      ws = socket;
 
-      ws.onopen = () => setWsConnected(true);
-      ws.onclose = () => {
+      socket.onopen = () => {
+        if (unmounted) {
+          socket.close();
+          return;
+        }
+        setWsConnected(true);
+      };
+      socket.onclose = () => {
+        if (unmounted) return;
         setWsConnected(false);
-        if (!unmounted) {
-          timer = setTimeout(connect, 3000);
+        reconnectTimer = setTimeout(connect, 3000);
+      };
+      socket.onerror = () => {
+        if (!unmounted && socket.readyState === WebSocket.OPEN) {
+          socket.close();
         }
       };
-      ws.onerror = () => {
-        ws?.close();
-      };
-      ws.onmessage = (ev) => {
+      socket.onmessage = (ev) => {
+        if (unmounted) return;
         try {
           const msg = JSON.parse(ev.data);
           if (msg.type === 'discovery.updated') {
@@ -45,11 +54,18 @@ export function useControlPlaneWS() {
       };
     };
 
-    connect();
+    // Short delay prevents React StrictMode double-mount from closing an unestablished WS
+    const initialTimer = setTimeout(connect, 50);
     return () => {
       unmounted = true;
-      if (timer) clearTimeout(timer);
-      ws?.close();
+      clearTimeout(initialTimer);
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (ws) {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.close();
+        }
+        // If CONNECTING, onopen will close it cleanly once established
+      }
     };
   }, [queryClient, setWsConnected]);
 }

@@ -33,10 +33,10 @@ const SERVICE_META: Record<
 };
 
 const OWNERSHIP_BADGE: Record<string, string> = {
-  discovered: 'bg-zinc-800 text-zinc-300 border-zinc-700',
-  managed: 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60',
-  external: 'bg-slate-800 text-slate-300 border-slate-700',
-  drifted: 'bg-amber-950/70 text-amber-300 border-amber-600/70',
+  discovered: 'text-zinc-500 border-transparent bg-transparent px-0',
+  managed: 'bg-emerald-950/60 text-emerald-300 border-emerald-700/50 px-1.5 py-0.5',
+  external: 'bg-slate-800/80 text-slate-300 border-slate-700/70 px-1.5 py-0.5',
+  drifted: 'bg-amber-950/70 text-amber-300 border-amber-600/70 px-1.5 py-0.5',
 };
 
 function AwsResourceNodeInner({ data, selected }: NodeProps) {
@@ -58,18 +58,18 @@ function AwsResourceNodeInner({ data, selected }: NodeProps) {
 
   return (
     <div
-      className={`w-[250px] rounded-lg border border-l-4 bg-zinc-900/95 px-3 py-2.5 shadow-lg transition-all ${
+      className={`group w-[256px] rounded-lg border border-l-4 bg-zinc-900/95 px-3 py-2.5 shadow-lg transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] ${
         meta.accent
       } ${
         selected
           ? 'border-blue-500 ring-2 ring-blue-500/30'
-          : 'border-zinc-800 hover:border-zinc-700'
+          : 'border-zinc-800/90 hover:border-zinc-700'
       }`}
     >
       <Handle
         type="target"
         position={Position.Left}
-        className="!h-2.5 !w-2.5 !border-zinc-900 !bg-zinc-500"
+        className="!h-1.5 !w-1.5 !border-zinc-900 !bg-zinc-600/70 !opacity-50 transition-opacity duration-150 group-hover:!opacity-100"
       />
 
       <div className="flex items-start justify-between gap-2">
@@ -81,7 +81,7 @@ function AwsResourceNodeInner({ data, selected }: NodeProps) {
             <div className="truncate text-xs font-semibold text-zinc-100">
               {resource.name || resource.native_id}
             </div>
-            <div className="truncate font-mono text-[10px] text-zinc-400">
+            <div className="truncate font-mono text-[11px] text-zinc-400">
               {resource.resource_type}
             </div>
           </div>
@@ -95,11 +95,11 @@ function AwsResourceNodeInner({ data, selected }: NodeProps) {
       </div>
 
       <div className="mt-2 flex items-center justify-between gap-2">
-        <span className="truncate font-mono text-[10px] text-zinc-500">
+        <span className="truncate font-mono text-[11px] text-zinc-500">
           {resource.region}
         </span>
         <span
-          className={`rounded border px-1.5 py-0.5 text-[10px] font-medium capitalize ${
+          className={`rounded border text-[11px] font-medium capitalize ${
             OWNERSHIP_BADGE[resource.ownership_state] || OWNERSHIP_BADGE.discovered
           }`}
         >
@@ -110,7 +110,7 @@ function AwsResourceNodeInner({ data, selected }: NodeProps) {
       <Handle
         type="source"
         position={Position.Right}
-        className="!h-2.5 !w-2.5 !border-zinc-900 !bg-zinc-500"
+        className="!h-1.5 !w-1.5 !border-zinc-900 !bg-zinc-600/70 !opacity-50 transition-opacity duration-150 group-hover:!opacity-100"
       />
     </div>
   );

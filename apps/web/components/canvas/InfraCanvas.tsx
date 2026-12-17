@@ -102,8 +102,8 @@ export function InfraCanvas() {
           strokeWidth: highlighted ? 2.5 : 1.5,
           opacity: selectedResourceId && !highlighted ? 0.25 : 0.85,
         },
-        labelStyle: { fill: '#a1a1aa', fontSize: 9, fontWeight: 500 },
-        labelBgStyle: { fill: '#09090b', fillOpacity: 0.8 },
+        labelStyle: { fill: '#a1a1aa', fontSize: 11, fontWeight: 500 },
+        labelBgStyle: { fill: '#09090b', fillOpacity: 0.85 },
         markerEnd: { type: MarkerType.ArrowClosed, color },
       };
     });
@@ -165,7 +165,7 @@ export function InfraCanvas() {
         </p>
         <button
           onClick={() => setConnectModalOpen(true)}
-          className="mt-4 rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-blue-500"
+          className="ui-press mt-4 rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500"
         >
           Connect AWS Account
         </button>

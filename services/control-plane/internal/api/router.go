@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -16,10 +17,12 @@ import (
 )
 
 type Server struct {
-	store     *store.Store
-	discovery *discovery.Service
-	infra     *infra.Engine
-	hub       *ws.Hub
+	store             *store.Store
+	discovery         *discovery.Service
+	infra             *infra.Engine
+	hub               *ws.Hub
+	httpRequestsTotal uint64
+	driftChecksTotal  uint64
 }
 
 func NewRouter(st *store.Store, disc *discovery.Service, inf *infra.Engine, hub *ws.Hub) http.Handler {
@@ -31,10 +34,17 @@ func NewRouter(st *store.Store, disc *discovery.Service, inf *infra.Engine, hub 
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 	r.Use(corsMiddleware)
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			atomic.AddUint64(&s.httpRequestsTotal, 1)
+			next.ServeHTTP(w, req)
+		})
+	})
 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "control-plane"})
 	})
+	r.Get("/metrics", s.handleMetrics)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Post("/accounts/external-id", s.handleGenerateExternalID)
@@ -43,16 +53,21 @@ func NewRouter(st *store.Store, disc *discovery.Service, inf *infra.Engine, hub 
 		r.Patch("/accounts/{id}", s.handleUpdateAccount)
 		r.Delete("/accounts/{id}", s.handleDeleteAccount)
 		r.Post("/accounts/{id}/sync", s.handleSyncAccount)
+		r.Get("/accounts/{id}/cost", s.handleGetAccountCost)
 
 		r.Get("/resources", s.handleListResources)
 		r.Get("/resources/{id}", s.handleGetResource)
+		r.Get("/resources/{id}/metrics", s.handleGetResourceMetrics)
+		r.Get("/resources/{id}/history", s.handleGetResourceHistory)
 		r.Get("/graph", s.handleGetGraph)
 		r.Get("/audit-logs", s.handleListAuditLogs)
+		r.Get("/intelligence/findings", s.handleGetIntelligenceFindings)
 
 		r.Get("/stacks", s.handleListStacks)
 		r.Post("/stacks", s.handleSaveStack)
 		r.Post("/stacks/compile", s.handleCompileSpec)
 		r.Post("/stacks/{id}/plan", s.handlePlanStack)
+		r.Post("/stacks/{id}/drift", s.handleCheckStackDrift)
 		r.Get("/stacks/{id}/deployments", s.handleListDeployments)
 		r.Post("/deployments/{id}/approve", s.handleApproveDeployment)
 		r.Post("/deployments/{id}/reject", s.handleRejectDeployment)

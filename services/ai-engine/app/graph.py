@@ -5,7 +5,7 @@ from langgraph.graph import END, StateGraph
 import litellm
 
 from .schemas import ChatResponse, Finding, InfraSpec, SpecEdge, SpecNode, SpecNodeUI
-from .tools import fetch_accounts, fetch_graph
+from .tools import fetch_account_cost, fetch_accounts, fetch_audit_logs, fetch_graph
 
 
 class AgentState(TypedDict):
@@ -170,8 +170,17 @@ async def security_analyst(state: AgentState) -> dict[str, Any]:
 async def cost_analyst(state: AgentState) -> dict[str, Any]:
     nodes = state["graph"].get("nodes") or []
     edges = state["graph"].get("edges") or []
+    accounts = state.get("accounts") or []
     connected_ids = {e["source_id"] for e in edges} | {e["target_id"] for e in edges}
     findings: list[Finding] = []
+
+    target_account_id = state.get("account_id") or (accounts[0].get("id", "") if accounts else "")
+    cost_data: dict[str, Any] | None = None
+    if target_account_id:
+        try:
+            cost_data = await fetch_account_cost(target_account_id)
+        except Exception:
+            cost_data = None
 
     for n in nodes:
         rt = n.get("resource_type")
@@ -182,13 +191,26 @@ async def cost_analyst(state: AgentState) -> dict[str, Any]:
             findings.append(Finding(severity="low", title=f"Unattached Security Group: {n.get('name')}", resource_id=n.get("native_id"), recommendation="Review and remove unused security groups to reduce clutter."))
 
     if not findings:
-        findings.append(Finding(severity="info", title="No obvious idle compute resources detected", recommendation="Enable AWS Cost Explorer integration in Milestone 5 for historical spend breakdown."))
+        findings.append(Finding(severity="info", title="No obvious idle compute resources detected", recommendation="Review Cost Explorer service breakdown for optimization opportunities."))
 
+    cost_context = json.dumps(cost_data, default=str) if cost_data else "Cost Explorer data unavailable."
     llm_reply = await _try_llm(
-        "You are InfraView's Cost Analyst. Summarize cost & unused resource findings concisely.",
-        f"Inventory: {_summarize_inventory(state['graph'])}\nFindings: {[f.model_dump() for f in findings]}",
+        "You are InfraView's Cost Analyst. Summarize cost & unused resource findings concisely using only the provided inventory and Cost Explorer data.",
+        f"Inventory: {_summarize_inventory(state['graph'])}\nCost Explorer: {cost_context}\nFindings: {[f.model_dump() for f in findings]}",
     )
-    reply = llm_reply or f"Cost & utilization review complete across {len(nodes)} resources ({len(findings)} finding(s))."
+    if llm_reply:
+        reply = llm_reply
+    else:
+        cost_summary = ""
+        if cost_data and "total_cost" in cost_data:
+            currency = cost_data.get("currency", "USD")
+            total = float(cost_data.get("total_cost", 0.0))
+            top_services = ", ".join(
+                f"{s.get('service')}: {float(s.get('amount', 0.0)):.2f} {currency}"
+                for s in (cost_data.get("services") or [])[:3]
+            )
+            cost_summary = f" 30-day Cost Explorer total: {total:.2f} {currency}" + (f" (top: {top_services})." if top_services else ".")
+        reply = f"Cost & utilization review complete across {len(nodes)} resources ({len(findings)} finding(s)).{cost_summary}"
     return {"reply": reply, "findings": findings, "draft_spec": None, "used_llm": llm_reply is not None}
 
 
@@ -198,9 +220,15 @@ async def configuration_analyst(state: AgentState) -> dict[str, Any]:
     edges = graph.get("edges") or []
     summary = _summarize_inventory(graph)
 
+    audit_logs: list[dict[str, Any]] = []
+    try:
+        audit_logs = await fetch_audit_logs(limit=15)
+    except Exception:
+        audit_logs = []
+
     llm_reply = await _try_llm(
-        "You are InfraView's Configuration & Incident Analyst. Explain the user's AWS topology and relationships clearly using only the provided inventory.",
-        f"User question: {state['message']}\n{summary}\nSample nodes: {json.dumps(nodes[:15], default=str)}\nSample edges: {json.dumps(edges[:20], default=str)}",
+        "You are InfraView's Configuration & Incident Analyst. Explain the user's AWS topology, relationships, and recent audit activity clearly using only the provided inventory and audit logs.",
+        f"User question: {state['message']}\n{summary}\nSample nodes: {json.dumps(nodes[:15], default=str)}\nSample edges: {json.dumps(edges[:20], default=str)}\nRecent audit logs: {json.dumps(audit_logs[:10], default=str)}",
     )
     if llm_reply:
         reply = llm_reply
@@ -210,7 +238,11 @@ async def configuration_analyst(state: AgentState) -> dict[str, Any]:
             et = e.get("edge_type", "UNKNOWN")
             edge_counts[et] = edge_counts.get(et, 0) + 1
         rel_str = ", ".join(f"{k}: {v}" for k, v in sorted(edge_counts.items())) or "no edges"
-        reply = f"{summary} Relationship breakdown: {rel_str}. Select any node in the Explorer canvas to inspect its full configuration and dependencies."
+        audit_str = ""
+        if audit_logs:
+            latest = audit_logs[0]
+            audit_str = f" Recent audit activity: {len(audit_logs)} event(s), latest `{latest.get('action', 'unknown')}` ({latest.get('decision', 'unknown')})."
+        reply = f"{summary} Relationship breakdown: {rel_str}.{audit_str} Select any node in the Explorer canvas to inspect its full configuration and dependencies."
     return {"reply": reply, "findings": [], "draft_spec": None, "used_llm": llm_reply is not None}
 
 

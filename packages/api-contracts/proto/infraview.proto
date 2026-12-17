@@ -1,0 +1,161 @@
+syntax = "proto3";
+
+package infraview.v1;
+
+option go_package = "github.com/infraview/cloud-platform/packages/api-contracts/gen/go/infraview/v1;infraviewv1";
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// OwnershipState distinguishes how a cloud resource is managed in InfraView.
+enum OwnershipState {
+  OWNERSHIP_STATE_UNSPECIFIED = 0;
+  OWNERSHIP_STATE_DISCOVERED = 1;
+  OWNERSHIP_STATE_MANAGED = 2;
+  OWNERSHIP_STATE_EXTERNAL = 3;
+  OWNERSHIP_STATE_DRIFTED = 4;
+}
+
+// EdgeType defines canonical directed relationships in the infrastructure graph.
+enum EdgeType {
+  EDGE_TYPE_UNSPECIFIED = 0;
+  EDGE_TYPE_CONTAINS = 1;
+  EDGE_TYPE_ATTACHED_TO = 2;
+  EDGE_TYPE_SECURED_BY = 3;
+  EDGE_TYPE_ROUTES_TO = 4;
+  EDGE_TYPE_ASSUMES_ROLE = 5;
+  EDGE_TYPE_EXPOSES = 6;
+  EDGE_TYPE_CONNECTS_TO = 7;
+}
+
+// DeploymentStatus tracks the durable Plan -> OPA -> Approval -> Apply -> Verify lifecycle.
+enum DeploymentStatus {
+  DEPLOYMENT_STATUS_UNSPECIFIED = 0;
+  DEPLOYMENT_STATUS_PLANNING = 1;
+  DEPLOYMENT_STATUS_POLICY_DENIED = 2;
+  DEPLOYMENT_STATUS_AWAITING_APPROVAL = 3;
+  DEPLOYMENT_STATUS_REJECTED = 4;
+  DEPLOYMENT_STATUS_APPLYING = 5;
+  DEPLOYMENT_STATUS_SUCCEEDED = 6;
+  DEPLOYMENT_STATUS_FAILED = 7;
+  DEPLOYMENT_STATUS_DRIFTED = 8;
+}
+
+message AwsAccount {
+  string id = 1;
+  string alias = 2;
+  string aws_account_id = 3;
+  string read_role_arn = 4;
+  string write_role_arn = 5;
+  repeated string enabled_regions = 6;
+  google.protobuf.Timestamp last_synced_at = 7;
+}
+
+message DiscoveredResource {
+  string id = 1;
+  string account_id = 2;
+  string region = 3;
+  string service = 4;
+  string resource_type = 5;
+  string native_id = 6;
+  string arn = 7;
+  string name = 8;
+  string status = 9;
+  OwnershipState ownership = 10;
+  google.protobuf.Struct attributes = 11;
+  map<string, string> tags = 12;
+  string config_hash = 13;
+}
+
+message DiscoveredEdge {
+  string source_region = 1;
+  string source_resource_type = 2;
+  string source_native_id = 3;
+  string target_region = 4;
+  string target_resource_type = 5;
+  string target_native_id = 6;
+  EdgeType edge_type = 7;
+  google.protobuf.Struct metadata = 8;
+}
+
+message NodePosition {
+  double x = 1;
+  double y = 2;
+}
+
+message SpecNode {
+  string id = 1;
+  string type = 2;
+  string label = 3;
+  google.protobuf.Struct config = 4;
+  NodePosition ui = 5;
+}
+
+message SpecEdge {
+  string from = 1;
+  string to = 2;
+  string type = 3;
+}
+
+message InfraSpec {
+  string spec_version = 1;
+  string stack_id = 2;
+  string name = 3;
+  string account_id = 4;
+  string region = 5;
+  repeated SpecNode nodes = 6;
+  repeated SpecEdge edges = 7;
+}
+
+message PolicyReport {
+  bool allowed = 1;
+  repeated string violations = 2;
+  repeated string warnings = 3;
+}
+
+message DiscoverySyncRequest {
+  string account_id = 1;
+  repeated string regions = 2;
+}
+
+message DiscoverySyncResponse {
+  string account_id = 1;
+  int32 resource_count = 2;
+  int32 edge_count = 3;
+  repeated string warnings = 4;
+  google.protobuf.Timestamp synced_at = 5;
+}
+
+message StartDeploymentRequest {
+  string stack_id = 1;
+  string deployment_id = 2;
+  string account_id = 3;
+  string region = 4;
+}
+
+message StartDeploymentResponse {
+  string workflow_id = 1;
+  string run_id = 2;
+  DeploymentStatus status = 3;
+}
+
+message ApprovalSignalRequest {
+  string workflow_id = 1;
+  bool approved = 2;
+  string reviewed_by = 3;
+  string comment = 4;
+}
+
+message ApprovalSignalResponse {
+  bool accepted = 1;
+}
+
+service DiscoveryService {
+  rpc SyncAccount(DiscoverySyncRequest) returns (DiscoverySyncResponse);
+}
+
+service WorkflowService {
+  rpc StartDiscoverySync(DiscoverySyncRequest) returns (StartDeploymentResponse);
+  rpc StartDeployment(StartDeploymentRequest) returns (StartDeploymentResponse);
+  rpc SignalDeploymentApproval(ApprovalSignalRequest) returns (ApprovalSignalResponse);
+}

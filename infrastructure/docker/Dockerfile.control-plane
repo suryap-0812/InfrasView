@@ -1,0 +1,40 @@
+# syntax=docker/dockerfile:1
+
+FROM golang:1.27-alpine AS builder
+RUN apk add --no-cache git ca-certificates
+WORKDIR /src
+
+COPY go.work go.work.sum* ./
+COPY packages/cloud-schema/go.mod packages/cloud-schema/go.sum* ./packages/cloud-schema/
+COPY services/discovery-engine/go.mod services/discovery-engine/go.sum* ./services/discovery-engine/
+COPY services/infrastructure-engine/go.mod services/infrastructure-engine/go.sum* ./services/infrastructure-engine/
+COPY services/control-plane/go.mod services/control-plane/go.sum* ./services/control-plane/
+
+RUN --mount=type=cache,target=/go/pkg/mod \
+    cd services/control-plane && go mod download
+
+COPY packages/cloud-schema ./packages/cloud-schema
+COPY services/discovery-engine ./services/discovery-engine
+COPY services/infrastructure-engine ./services/infrastructure-engine
+COPY services/control-plane ./services/control-plane
+
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
+    -o /out/control-plane ./services/control-plane/cmd/server
+
+FROM alpine:3.21 AS runtime
+RUN apk add --no-cache ca-certificates tzdata wget \
+    && addgroup -S infraview && adduser -S -G infraview infraview
+
+WORKDIR /app
+COPY --from=builder /out/control-plane /usr/local/bin/control-plane
+COPY --from=builder /src/services/control-plane/migrations ./migrations
+
+USER infraview
+EXPOSE 8080
+
+HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1
+
+ENTRYPOINT ["/usr/local/bin/control-plane"]
