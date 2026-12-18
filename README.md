@@ -1,6 +1,6 @@
 # InfrasView — Visual AWS Cloud Control Plane
 
-## Hello~ I am Surya P. This is my project on creating an AI powered, visual AWS Cloud Control Plane like an n8n workflow editor and a cloud visualizer. I thought to build this because I found it hard to keep track of my AWS services in check, so I decided to build one for myself that has simple drag-and-wire UI like n8n. 
+### > Hello~ I am Surya P. This is my project on creating an AI powered, visual AWS Cloud Control Plane like an n8n workflow editor and a cloud visualizer. I thought to build this because I found it hard to keep track of my AWS services in check, so I decided to build one for myself that has simple drag-and-wire UI like n8n. 
 
 **InfrasView** is an AI-powered, visual **AWS Cloud Control Plane** inspired by n8n's workflow editor. It connects to AWS accounts via temporary STS cross-account credentials, discovers existing cloud resources, maps dependencies onto an interactive canvas, compiles visual or AI-drafted `InfraSpec` graphs into OpenTofu HCL, enforces OPA + Trivy security gates, and requires explicit human approval before provisioning.
 ---
