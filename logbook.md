@@ -396,3 +396,7 @@ Executed via 4-worker Swarm (`tf-waf-acm`, `bff-cookie-auth`, `digest-pinner`, `
   - Python (`services\ai-engine\.venv\Scripts\python.exe -m unittest discover -s tests -v`): **19 tests ran, 19 passed (`OK`)** in 96.373s.
   - Go (`go test ./services/control-plane/...` & `go build ./services/control-plane/cmd/server`): **passed** (`internal/api`, `internal/auth`, `internal/crypto`, `internal/workflow`; build exited `0`).
   - Frontend (`pnpm lint` & `pnpm build` in `apps/web`): **passed** (`eslint` and `next build` exited `0`).
+
+### 2026-12-18 — Fix GitHub Actions `security-iac-scan` (`trivy-action`)
+- **Root Cause**: `aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a19a5fe2` (`v0.28.0`) failed during `Set up job` because its composite `action.yaml` referenced `aquasecurity/setup-trivy@v0.2.1` (no longer resolvable on GitHub).
+- **Fix**: Updated `.github/workflows/ci.yml` to `aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25` (`v0.36.0`), which pins `aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514` (`v0.2.6`).
