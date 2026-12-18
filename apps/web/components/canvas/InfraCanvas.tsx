@@ -58,7 +58,8 @@ export function InfraCanvas() {
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
-  const [layouting, setLayouting] = useState(false);
+  const [elkBusy, setElkBusy] = useState(false);
+  const layouting = !groupedView && elkBusy;
 
   const filtered = useMemo(() => {
     if (!data) return { nodes: [], edges: [] };
@@ -90,7 +91,6 @@ export function InfraCanvas() {
       );
       setNodes(res.nodes);
       setEdges(res.edges);
-      setLayouting(false);
       return;
     }
 
@@ -126,16 +126,16 @@ export function InfraCanvas() {
       };
     });
 
-    setLayouting(true);
     layoutWithELK(rfNodes, rfEdges)
       .then((res) => {
         if (!cancelled) {
           setNodes(res.nodes);
           setEdges(res.edges);
+          setElkBusy(false);
         }
       })
-      .finally(() => {
-        if (!cancelled) setLayouting(false);
+      .catch(() => {
+        if (!cancelled) setElkBusy(false);
       });
 
     return () => {

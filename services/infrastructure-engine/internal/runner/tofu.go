@@ -7,7 +7,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strings"
 )
+
+var validStackID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
 
 type RunResult struct {
 	BinaryFound bool   `json:"binary_found"`
@@ -25,6 +29,39 @@ func findIaCBinary() (string, bool) {
 	return "", false
 }
 
+func workspaceDir(stackID string) (string, error) {
+	if !validStackID.MatchString(stackID) {
+		return "", fmt.Errorf("invalid stackID %q", stackID)
+	}
+	base, err := filepath.Abs(".infraview-workspaces")
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(base, stackID)
+	rel, err := filepath.Rel(base, dir)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", fmt.Errorf("workspace path escapes base directory")
+	}
+	return dir, nil
+}
+
+// allowedSubprocessEnv constructs a minimal allowlisted environment so Control Plane
+// secrets (INFRAVIEW_MASTER_KEY, INFRAVIEW_JWT_SECRET, DATABASE_URL) are never leaked to OpenTofu.
+func allowedSubprocessEnv(extraEnv []string) []string {
+	allow := []string{
+		"PATH", "HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR",
+		"SystemRoot", "COMSPEC", "APPDATA", "LOCALAPPDATA",
+		"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+	}
+	env := make([]string, 0, len(allow)+len(extraEnv))
+	for _, k := range allow {
+		if v, ok := os.LookupEnv(k); ok {
+			env = append(env, k+"="+v)
+		}
+	}
+	return append(env, extraEnv...)
+}
+
 // RunPlan writes main.tf to an isolated stack workspace and runs init + plan if tofu/terraform is installed.
 func RunPlan(ctx context.Context, stackID, hcl string, env []string) (*RunResult, error) {
 	bin, ok := findIaCBinary()
@@ -36,8 +73,11 @@ func RunPlan(ctx context.Context, stackID, hcl string, env []string) (*RunResult
 		}, nil
 	}
 
-	dir := filepath.Join(".infraview-workspaces", stackID)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	dir, err := workspaceDir(stackID)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, err
 	}
 	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte(hcl), 0o600); err != nil {
@@ -63,7 +103,10 @@ func RunApply(ctx context.Context, stackID string, env []string) (*RunResult, er
 	if !ok {
 		return nil, fmt.Errorf("OpenTofu (tofu) binary not found on PATH")
 	}
-	dir := filepath.Join(".infraview-workspaces", stackID)
+	dir, err := workspaceDir(stackID)
+	if err != nil {
+		return nil, err
+	}
 	out, err := runCmd(ctx, dir, env, bin, "apply", "-input=false", "-no-color", "-auto-approve", "tfplan")
 	return &RunResult{
 		BinaryFound: true,
@@ -76,7 +119,7 @@ func RunApply(ctx context.Context, stackID string, env []string) (*RunResult, er
 func runCmd(ctx context.Context, dir string, extraEnv []string, bin string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), extraEnv...)
+	cmd.Env = allowedSubprocessEnv(extraEnv)
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf

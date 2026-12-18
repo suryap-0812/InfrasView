@@ -51,20 +51,31 @@ func TestScanTrivyUnavailableFallback(t *testing.T) {
 	// Empty PATH ensures neither trivy nor docker is found.
 	t.Setenv("PATH", "")
 
+	// Default: fail-closed when Trivy is unavailable
 	report, err := ScanTrivy(context.Background(), `resource "aws_vpc" "main" { cidr_block = "10.0.0.0/16" }`)
 	if err != nil {
 		t.Fatalf("ScanTrivy returned unexpected error: %v", err)
 	}
-	if !report.Passed {
-		t.Fatalf("expected Passed=true on trivy-unavailable fallback")
+	if report.Passed {
+		t.Fatalf("expected Passed=false (fail-closed) when Trivy is unavailable by default")
 	}
-	if report.Engine != "trivy-unavailable" {
-		t.Fatalf("expected Engine=trivy-unavailable, got %q", report.Engine)
+
+	// Explicit opt-out: TRIVY_ENFORCE=false allows fallback to pass
+	t.Setenv("TRIVY_ENFORCE", "false")
+	reportOptOut, err := ScanTrivy(context.Background(), `resource "aws_vpc" "main" { cidr_block = "10.0.0.0/16" }`)
+	if err != nil {
+		t.Fatalf("ScanTrivy returned unexpected error: %v", err)
 	}
-	if report.FindingsCount != 0 || report.Findings == nil || len(report.Findings) != 0 {
-		t.Fatalf("expected 0 non-nil findings, got count=%d findings=%v", report.FindingsCount, report.Findings)
+	if !reportOptOut.Passed {
+		t.Fatalf("expected Passed=true when TRIVY_ENFORCE=false")
 	}
-	if report.Note == "" {
+	if reportOptOut.Engine != "trivy-unavailable" {
+		t.Fatalf("expected Engine=trivy-unavailable, got %q", reportOptOut.Engine)
+	}
+	if reportOptOut.FindingsCount != 0 || reportOptOut.Findings == nil || len(reportOptOut.Findings) != 0 {
+		t.Fatalf("expected 0 non-nil findings, got count=%d findings=%v", reportOptOut.FindingsCount, reportOptOut.Findings)
+	}
+	if reportOptOut.Note == "" {
 		t.Fatalf("expected non-empty Note explaining why Trivy was unavailable")
 	}
 }

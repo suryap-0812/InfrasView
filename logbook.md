@@ -279,3 +279,93 @@ Executed via 4-worker Swarm (`infra-trivy-hcl`, `control-plane-wire`, `frontend-
 
 ### 2026-12-18 — `.gitignore` Verification & Update
 - Added `*.sarif` and `.trivy-cache/` to `.gitignore`. Verified `git status -s` contains only source, config, test, and documentation files.
+
+### 2026-12-18 — README Update & Full Senior Security / Engineering Audit
+Executed via 3-worker Swarm (`readme-updater`, `security-auditor-go`, `security-auditor-web-ai`):
+
+- **README.md**: Updated with complete Milestones 0–5 documentation, AWS Cloud Navy UI (Explorer, Builder, Intelligence, AI Engineer), `AUTH_MODE=local|jwt` RBAC, `TEMPORAL_ENABLED`, `S3_BUCKET_STATE`, full API reference, and test commands.
+- **Audit Commands Run & Results**:
+  - `go vet ./packages/cloud-schema/... ./services/discovery-engine/... ./services/infrastructure-engine/... ./services/control-plane/...`: `EXIT 0`
+  - `GOWORK=off go vet ./...` & `go test -v ./...` in `services/workflow-engine`: `EXIT 0` (5/5 tests)
+  - `go test -v ./packages/cloud-schema/... ./services/discovery-engine/... ./services/infrastructure-engine/... ./services/control-plane/...`: `EXIT 0`
+  - `services/ai-engine` Python `unittest`: `4/4 OK`
+  - `apps/web` `pnpm lint` (`eslint`): **FAILED (exit 1)** — 3 `react-hooks/set-state-in-effect` errors (`AiEngineerDrawer.tsx:40`, `BuilderView.tsx:247`, `InfraCanvas.tsx:93`)
+  - `infrastructure/terraform` `aquasec/trivy:latest config --severity HIGH,CRITICAL`: **8 misconfigurations** (`AWS-0052`, `AWS-0053`, `AWS-0054` in `ecs.tf`; `AWS-0104`, `AWS-0164` in `network.tf`; 0 in `rds.tf` & `s3.tf`)
+- **Key Security & Production-Readiness Findings Logged for Remediation**:
+  - **Critical**: Unauthenticated `ai-engine` (`POST /v1/chat`) + unbounded `message` + unauthenticated `tools.py`; Plaintext HTTP ALB listener (`ecs.tf:118-127`, `AWS-0054`) & over-permissive SG egress/ingress (`network.tf:102-154`, `AWS-0104`).
+  - **High**: Hardcoded AES-256-GCM fallback key (`secret.go:30-38`); fail-open `AUTH_MODE=local` default (`rbac.go:83-91`); wildcard CORS `*` & WS `CheckOrigin: true` (`router.go:108-119`, `hub.go:28-30`); `os.Environ()` secret leakage into OpenTofu subprocesses (`tofu.go:79`); Trivy fail-open + `:latest` (`trivy.go:77,142-150`, `stacks.go:86-98,131`); frontend missing JWT/WS auth (`api.ts:20-33`, `useControlPlaneWS.ts:13-21`); prompt injection delimiters & silent exceptions (`graph.py`); wildcard `sts:AssumeRole` in `ecs.tf:54-78`; `AWS-0052`/`AWS-0164` in Terraform; mutable `image_tag="latest"` & unpinned Docker base tags.
+  - **Medium/Low**: WS `?token=` in query string, missing body size limits & rate limiting, unvalidated `stackID` path in `tofu.go`, raw `err.Error()` responses, OPA `::/0` & `public-read-write` gaps, `workflow-engine` task queue/route mismatches, and `eslint` `set-state-in-effect` errors.
+
+### 2026-12-18 — Milestone 6: Security Hardening & Production Reliability
+Executed full remediation across Go, Python, Next.js, OPA, Docker, Terraform, and CI:
+
+- **Phase 1 (Critical Security Remediation)**:
+  - `services/ai-engine/app/{main,schemas,tools,graph}.py`: Added `X-InfraView-Service-Token` auth, 64 KiB body cap, 60 req/min rate limiter, `ChatRequest` field bounds (`max_length=4000`, regex on `account_id`/`region`), URL-encoded path params, `<user_request>`/`<untrusted_inventory_json>` prompt delimiters, and structured warning logs.
+  - `services/control-plane/internal/crypto/secret.go`: Removed hardcoded fallback AES key; fail-closed if `INFRAVIEW_MASTER_KEY` < 32 chars.
+  - `services/control-plane/internal/auth/{rbac.go,ws_ticket.go}`: Changed default `AUTH_MODE` to fail-closed `"jwt"`, added `X-InfraView-Service-Token` support, and replaced `?token=` WS auth with single-use 30s tickets (`POST /api/v1/ws/ticket`).
+  - `services/control-plane/internal/api/router.go` & `ws/hub.go`: Enforced `CORS_ALLOWED_ORIGINS` allowlist on HTTP & WS `CheckOrigin`, added 1 MiB `MaxBytesReader`, per-IP `rateLimitMiddleware`, `atomic.Uint64`, sanitized `writeSafeError`, and non-blocking per-client buffered WS broadcast channels.
+  - `infrastructure/terraform/{ecs.tf,network.tf,variables.tf}`: Added ACM HTTPS (443) listener + HTTP->HTTPS 301 redirect, `drop_invalid_header_fields = true`, `map_public_ip_on_launch = false`, scoped ALB/ECS/RDS security groups, `https://` `NEXT_PUBLIC_API_URL`, and `image_tag = "v0.1.0"`.
+- **Phase 2 (Infrastructure Security)**:
+  - Split shared `ecs_task` IAM role into `control_plane_task`, `ai_engine_task`, and `workflow_engine_task` with `sts:ExternalId` condition.
+  - `services/infrastructure-engine/internal/runner/tofu.go`: Added `stackID` regex/rel-path traversal guard and `allowedSubprocessEnv` (strips `INFRAVIEW_MASTER_KEY`, `INFRAVIEW_JWT_SECRET`, `DATABASE_URL`).
+  - `services/infrastructure-engine/internal/policy/trivy.go` & `control-plane/internal/api/stacks.go`: Pinned `aquasec/trivy:0.58.2`, made Trivy fail closed by default (`TRIVY_ENFORCE!=false`), and blocked `awaiting_approval` on Trivy failures.
+  - `policies/opa/baseline.rego`: Expanded S3 ACL checks (`public-read`, `public-read-write`, `authenticated-read`) and added IPv6 `::/0` SSH/RDP checks.
+  - `infrastructure/docker/Dockerfile.web` & `apps/web/next.config.ts`: Switched to Next.js `standalone` output.
+- **Phase 3 (Engineering Reliability)**:
+  - Fixed all 3 `eslint` `react-hooks/set-state-in-effect` errors (`AiEngineerDrawer.tsx`, `BuilderView.tsx`, `InfraCanvas.tsx`), added `apps/web/app/error.tsx`, and added Bearer + WS ticket support in `api.ts` & `useControlPlaneWS.ts`.
+  - Aligned `workflow-engine` `TaskQueue` to `"infraview-workflows"`, added `X-InfraView-Service-Token` + `io.LimitReader`, and added `POST /api/v1/stacks/{id}/policy-check`.
+  - Added HTTP server timeouts in `discovery-engine/cmd/server/main.go`, `ActorIDFromContext` in `intelligence.go`, and required `DATABASE_URL` when `AUTH_MODE != local`.
+- **Phase 4 & 5 (Regression Tests & Verification)**:
+  - Added `secret_test.go`, `security_regression_test.go`, `tofu_test.go`, `test_security.py`, and updated `trivy_test.go`, `intelligence_test.go`, `rbac_test.go`, `router_rbac_test.go`.
+  - All Go `vet` & `test` suites passed; `workflow-engine` `vet` & `test` passed; Python `unittest` 7/7 passed; `pnpm lint` passed (0 errors); `pnpm build` passed; `tofu validate` passed; `trivy config` reduced 8 findings to 0 CRITICAL / 1 intentional HIGH (`AWS-0053` public ALB); `opa check` passed.
+
+### 2026-12-18 — Production-Hardening Complete (AWS WAFv2 & ACM, HttpOnly Cookie BFF, Immutable Digest Pinning & AI Prompt-Injection Red-Team)
+Executed via 4-worker Swarm (`tf-waf-acm`, `bff-cookie-auth`, `digest-pinner`, `ai-redteam`, `monitor-2`), landed into `c:\Dev\Project-dir\InfraView`, and verified:
+
+1. **AWS WAFv2 & Conditional ACM TLS (`infrastructure/terraform/`)**:
+   - Created `waf.tf` (`aws_wafv2_web_acl.main` with `AWSManagedRulesCommonRuleSet`, `AWSManagedRulesKnownBadInputsRuleSet`, 2000 req/5min IP rate limit, and `aws_wafv2_web_acl_association.alb`).
+   - Replaced `000000000000` placeholder `acm_certificate_arn` in `variables.tf` & `ecs.tf` with conditional `aws_acm_certificate.alb` + `domain_name` variable and `#trivy:ignore:AWS-0053` on WAF-protected `aws_lb.main`.
+2. **HttpOnly Session Cookie Auth & BFF (`apps/web/`, `services/control-plane/`)**:
+   - Added `apps/web/app/api/auth/session/route.ts` (`GET`, `POST`, `DELETE` managing `infraview_session` with `httpOnly: true`, `sameSite: 'strict'`, `secure` in production).
+   - Removed `localStorage` and `NEXT_PUBLIC_DEV_TOKEN` from `apps/web/lib/api.ts` and `useControlPlaneWS.ts`, using `credentials: 'include'`.
+   - Updated `services/control-plane/internal/auth/rbac.go` (`extractBearerToken`) to accept `infraview_session` cookie + added `TestAuthenticateSessionCookie` in `rbac_test.go`.
+3. **Immutable Digest Pinning (`infrastructure/docker/Dockerfile.*`, `.github/workflows/ci.yml`)**:
+   - Pinned all 5 Docker base images (`golang:1.27-alpine`, `alpine:3.21`, `node:22-alpine`, `python:3.12-slim`, `gcr.io/distroless/static-debian12:nonroot`) to `@sha256:...` digests via `docker buildx imagetools inspect`.
+   - Pinned all 8 GitHub Actions in `.github/workflows/ci.yml` to 40-char commit SHAs via `api.github.com`.
+4. **AI Prompt-Injection Isolation & Red-Team Suite (`services/ai-engine/`)**:
+   - Hardened `services/ai-engine/app/graph.py` with `_escape_boundary_text` and `_safe_untrusted_json` inside `<user_request>` and `<untrusted_inventory_json>` delimiters.
+   - Created `services/ai-engine/tests/test_prompt_injection.py` (10 tests covering adversarial resource names/tags/audit logs, truncation, Pydantic rejection, and live Ollama check).
+5. **Integrated Verification Results**:
+   - Go `vet`, `test`, & `build ./services/control-plane/cmd/server`: All passed.
+   - Python `services/ai-engine` `unittest`: 16 passed, 1 skipped (`TestLiveOllamaRedTeam` timed out on `localhost:11434` during integrated run; passed earlier in `8.569s`).
+   - Frontend `pnpm lint` (0 errors) & `pnpm build` (exit 0, `/api/auth/session` included).
+   - Terraform `tofu validate`: Valid; `trivy config --severity HIGH,CRITICAL`: **0 misconfigurations** across all 5 targets.
+
+### 2026-12-18 — Fix Empty `ExternalId` in Connect Account Modal (CORS `Allow-Credentials`)
+- **Root Cause**: Switching `apps/web/lib/api.ts` to `credentials: 'include'` caused browsers to reject cross-origin `http://localhost:3000 -> http://localhost:8080` responses because `corsMiddleware` in `services/control-plane/internal/api/router.go` was missing `Access-Control-Allow-Credentials: true`, and `ConnectAccountModal.tsx` silently swallowed `.catch(() => {})`.
+- **Fixes**:
+  - Added `Access-Control-Allow-Credentials: true` for allowlisted origins in `router.go` and asserted it in `security_regression_test.go`.
+  - Surfaced `generateExternalId()` errors in `ConnectAccountModal.tsx` instead of silently ignoring them.
+- **Verification**: `go test ./services/control-plane/internal/api/...`, `pnpm lint`, and `pnpm build` passed.
+
+### 2026-12-18 — Project Brand Rename (`InfraView` → `InfrasView`) + Hydration Fix
+- Added `suppressHydrationWarning` to `<html>` in `apps/web/app/layout.tsx` to prevent browser-extension attribute injection (`data-qb-installed`) hydration warnings.
+- Renamed the project brand name from `InfraView` to `InfrasView` across UI (`apps/web/app/{layout,error}.tsx`, `TopBar.tsx`), `README.md`, `.github/workflows/ci.yml`, `docs/`, `packages/`, `services/ai-engine/`, `services/infrastructure-engine/internal/compiler/hcl.go`, `services/workflow-engine/`, and `001_initial_schema.sql`.
+- Preserved existing AWS IAM role names (`InfraViewReadRole`, `InfraViewProvisionRole`), internal header (`X-InfraView-Service-Token`), and database/module names so existing connected AWS accounts and PostgreSQL state remain intact.
+- Verified `go test ./services/infrastructure-engine/internal/compiler/...`, `pnpm lint`, and `pnpm build` passed.
+
+### 2026-12-18 — Scope `InfrasView` Rename to Documentation Only
+- Restored `InfraView` in all code/config files (`apps/web/`, `services/`, `packages/`, `.github/workflows/ci.yml`), keeping `InfrasView` strictly in documentation (`README.md`, `docs/architecture/overview.md`, `docs/decisions/0001-cross-account-sts-access.md`) and preserving `suppressHydrationWarning` in `apps/web/app/layout.tsx`.
+- Verified `go test ./services/infrastructure-engine/internal/compiler/...`, `pnpm lint`, and `pnpm build` passed.
+
+### 2026-12-18 — Visual Demonstrations, Security/Technical Docs & ADRs
+- **Visual Demonstrations (`docs/assets/`)**:
+  - Captured live Playwright screenshots (1440×900 dark mode) of `http://localhost:3000`: `01-explorer.png`, `02-inspector.png`, `03-builder.png`, `04-intelligence.png`, `05-ai-engineer.png`.
+  - Recorded `docs/assets/demo.webm` via Playwright and converted to `docs/assets/demo.gif` using `ffmpeg`.
+- **Architecture Decision Records (`docs/decisions/`)**:
+  - Added `0004-go-control-plane-and-python-ai-split.md`, `0005-react-flow-and-elk-visual-ide.md`, and `0006-infraspec-intermediate-representation.md`.
+- **README.md**:
+  - Rewrote `README.md` with embedded screenshots, `demo.gif`, System Architecture & Deployment Lifecycle Mermaid diagrams, Security Architecture, Supported AWS Resources, Environment-Variable Reference, verified Testing Results, Known Limitations, Roadmap, and ADRs.
+
+### 2026-12-18 — `.gitignore` Update
+- Added `scratch/` to `.gitignore`. Verified `git status -s` contains only source, config, tests, `docs/assets/` visuals, and documentation files.

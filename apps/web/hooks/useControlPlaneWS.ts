@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { API_BASE } from '@/lib/api';
+import { api, API_BASE } from '@/lib/api';
 import { useExplorerStore } from '@/store/useExplorerStore';
 
 export function useControlPlaneWS() {
@@ -15,9 +15,19 @@ export function useControlPlaneWS() {
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let unmounted = false;
 
-    const connect = () => {
+    const connect = async () => {
       if (unmounted) return;
-      const socket = new WebSocket(wsUrl);
+      let targetUrl = wsUrl;
+      try {
+        const { ticket } = await api.getWSTicket();
+        if (ticket) {
+          targetUrl += `?ticket=${encodeURIComponent(ticket)}`;
+        }
+      } catch {
+        // Fall back to plain /api/v1/ws (succeeds in AUTH_MODE=local; retries on close in jwt mode)
+      }
+      if (unmounted) return;
+      const socket = new WebSocket(targetUrl);
       ws = socket;
 
       socket.onopen = () => {
@@ -55,7 +65,9 @@ export function useControlPlaneWS() {
     };
 
     // Short delay prevents React StrictMode double-mount from closing an unestablished WS
-    const initialTimer = setTimeout(connect, 50);
+    const initialTimer = setTimeout(() => {
+      void connect();
+    }, 50);
     return () => {
       unmounted = true;
       clearTimeout(initialTimer);

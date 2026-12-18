@@ -74,7 +74,11 @@ func ScanTrivy(ctx context.Context, hcl string) (*TrivyReport, error) {
 
 	if dockerBin, err := exec.LookPath("docker"); err == nil {
 		mount := fmt.Sprintf("%s:/iac", tmpDir)
-		out, runErr := runCommand(ctx, dockerBin, "run", "--rm", "-v", mount, "aquasec/trivy:latest", "config", "--format", "json", "/iac/main.tf")
+		trivyImage := os.Getenv("TRIVY_IMAGE")
+		if trivyImage == "" {
+			trivyImage = "aquasec/trivy:0.58.2"
+		}
+		out, runErr := runCommand(ctx, dockerBin, "run", "--rm", "-v", mount, trivyImage, "config", "--format", "json", "/iac/main.tf")
 		if runErr == nil {
 			if report, parseErr := parseTrivyOutput(out, "trivy"); parseErr == nil {
 				return report, nil
@@ -140,11 +144,12 @@ func parseTrivyOutput(raw []byte, engine string) (*TrivyReport, error) {
 }
 
 func unavailableReport(reason string) *TrivyReport {
+	enforce := !strings.EqualFold(os.Getenv("TRIVY_ENFORCE"), "false")
 	return &TrivyReport{
-		Passed:        true,
+		Passed:        !enforce,
 		Engine:        "trivy-unavailable",
 		FindingsCount: 0,
 		Findings:      []TrivyFinding{},
-		Note:          fmt.Sprintf("Trivy scanner unavailable (%s); skipping static IaC scan", reason),
+		Note:          fmt.Sprintf("Trivy scanner unavailable (%s)", reason),
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/infraview/cloud-platform/services/control-plane/internal/auth"
 	"github.com/infraview/cloud-platform/services/control-plane/internal/store"
 )
 
@@ -24,6 +25,10 @@ func (s *Server) handleAIChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "message is required")
 		return
 	}
+	if len(req.Message) > 4000 {
+		writeError(w, http.StatusBadRequest, "message exceeds 4000 character limit")
+		return
+	}
 
 	aiURL := os.Getenv("AI_ENGINE_URL")
 	if aiURL == "" {
@@ -33,22 +38,25 @@ func (s *Server) handleAIChat(w http.ResponseWriter, r *http.Request) {
 	payload, _ := json.Marshal(req)
 	httpReq, err := http.NewRequestWithContext(r.Context(), http.MethodPost, aiURL+"/v1/chat", bytes.NewReader(payload))
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeSafeError(w, r, http.StatusInternalServerError, "failed to build AI request", err)
 		return
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
+	if svcToken := os.Getenv("INFRAVIEW_SERVICE_TOKEN"); svcToken != "" {
+		httpReq.Header.Set("X-InfraView-Service-Token", svcToken)
+	}
 
 	client := &http.Client{Timeout: 45 * time.Second}
 	resp, err := client.Do(httpReq)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "AI engine unreachable at "+aiURL+": "+err.Error())
+		writeSafeError(w, r, http.StatusBadGateway, "AI engine is currently unavailable", err)
 		return
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "failed to read AI response")
+		writeSafeError(w, r, http.StatusBadGateway, "failed to read AI response", err)
 		return
 	}
 
@@ -58,14 +66,14 @@ func (s *Server) handleAIChat(w http.ResponseWriter, r *http.Request) {
 	_ = s.store.WriteAuditLog(r.Context(), store.AuditLogEntry{
 		CorrelationID: middleware.GetReqID(r.Context()),
 		ActorType:     "ai_agent",
-		ActorID:       "ai-cloud-engineer",
+		ActorID:       auth.ActorIDFromContext(r.Context()),
 		Action:        "ai.chat",
 		TargetType:    "aws_account",
 		TargetID:      req.AccountID,
 		Decision:      "allowed",
 		Details: map[string]any{
-			"agent":  parsed["agent"],
-			"intent": parsed["intent"],
+			"agent":          parsed["agent"],
+			"intent":         parsed["intent"],
 			"has_draft_spec": parsed["draft_spec"] != nil,
 		},
 	})

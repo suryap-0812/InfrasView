@@ -16,11 +16,20 @@ export function ConnectAccountModal() {
   const [writeRoleArn, setWriteRoleArn] = useState('');
   const [regionsText, setRegionsText] = useState('us-east-1');
   const [externalId, setExternalId] = useState('');
+  const [extIdError, setExtIdError] = useState('');
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (connectModalOpen && !externalId) {
-      api.generateExternalId().then((res) => setExternalId(res.external_id)).catch(() => {});
+      api
+        .generateExternalId()
+        .then((res) => {
+          setExternalId(res.external_id);
+          setExtIdError('');
+        })
+        .catch((err: Error) => {
+          setExtIdError(err.message || 'Failed to generate ExternalId from Control Plane');
+        });
     }
   }, [connectModalOpen, externalId]);
 
@@ -142,6 +151,12 @@ export function ConnectAccountModal() {
               className="h-9 w-full rounded-md border border-zinc-800 bg-zinc-900 px-3 font-mono text-zinc-100 outline-none focus:border-blue-500"
             />
           </div>
+
+          {extIdError && (
+            <div className="rounded-md border border-rose-800/70 bg-rose-950/50 p-2.5 text-rose-300">
+              {extIdError}
+            </div>
+          )}
 
           {connectMutation.isError && (
             <div className="rounded-md border border-rose-800/70 bg-rose-950/50 p-2.5 text-rose-300">

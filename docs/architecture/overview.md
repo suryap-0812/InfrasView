@@ -1,6 +1,6 @@
-# InfraView Architecture Overview
+# InfrasView Architecture Overview
 
-InfraView is a visual AWS Cloud Control Plane combining live multi-region resource discovery, policy-gated OpenTofu provisioning, durable Temporal approval workflows, and an AI Cloud Engineer.
+InfrasView is a visual AWS Cloud Control Plane combining live multi-region resource discovery, policy-gated OpenTofu provisioning, durable Temporal approval workflows, and an AI Cloud Engineer.
 
 ## System Topology
 

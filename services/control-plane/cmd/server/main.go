@@ -52,7 +52,11 @@ func main() {
 
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
-		dbURL = "postgres://infraview:infraview_dev@localhost:5433/infraview?sslmode=disable"
+		if os.Getenv("AUTH_MODE") == "local" {
+			dbURL = "postgres://infraview:infraview_dev@localhost:5433/infraview?sslmode=disable"
+		} else {
+			log.Fatal("DATABASE_URL must be set when AUTH_MODE is not local")
+		}
 	}
 
 	port := os.Getenv("CONTROL_PLANE_PORT")

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -27,19 +28,22 @@ func HashExternalID(externalID string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func masterKey() []byte {
+func masterKey() ([]byte, error) {
 	raw := os.Getenv("INFRAVIEW_MASTER_KEY")
-	if raw == "" {
-		// Deterministic dev-only fallback; production must set a 32-byte key in Secrets Manager.
-		raw = "infraview-local-dev-master-key-change-me"
+	if len(raw) < 32 {
+		return nil, errors.New("INFRAVIEW_MASTER_KEY must be set and at least 32 characters")
 	}
 	sum := sha256.Sum256([]byte(raw))
-	return sum[:]
+	return sum[:], nil
 }
 
 // EncryptSecret encrypts plaintext using AES-256-GCM and returns base64 ciphertext.
 func EncryptSecret(plaintext string) (string, error) {
-	block, err := aes.NewCipher(masterKey())
+	key, err := masterKey()
+	if err != nil {
+		return "", err
+	}
+	block, err := aes.NewCipher(key)
 	if err != nil {
 		return "", err
 	}
@@ -57,11 +61,15 @@ func EncryptSecret(plaintext string) (string, error) {
 
 // DecryptSecret decrypts base64 AES-256-GCM ciphertext.
 func DecryptSecret(encoded string) (string, error) {
+	key, err := masterKey()
+	if err != nil {
+		return "", err
+	}
 	raw, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		return "", err
 	}
-	block, err := aes.NewCipher(masterKey())
+	block, err := aes.NewCipher(key)
 	if err != nil {
 		return "", err
 	}

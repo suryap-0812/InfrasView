@@ -21,7 +21,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" className="dark" suppressHydrationWarning>
       <body
         className={`${jakarta.variable} ${mono.variable} bg-[#0B111B] font-sans text-slate-100 antialiased`}
       >

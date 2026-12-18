@@ -38,8 +38,8 @@ resource "aws_iam_role_policy_attachment" "ecs_execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
-resource "aws_iam_role" "ecs_task" {
-  name = "${var.project_name}-${var.environment}-ecs-task"
+resource "aws_iam_role" "control_plane_task" {
+  name = "${var.project_name}-${var.environment}-control-plane-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -51,17 +51,51 @@ resource "aws_iam_role" "ecs_task" {
   })
 }
 
-resource "aws_iam_role_policy" "ecs_task_sts" {
+resource "aws_iam_role" "ai_engine_task" {
+  name = "${var.project_name}-${var.environment}-ai-engine-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "ecs-tasks.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role" "workflow_engine_task" {
+  name = "${var.project_name}-${var.environment}-workflow-engine-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "ecs-tasks.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "control_plane_sts" {
   name = "allow-cross-account-assume-role"
-  role = aws_iam_role.ecs_task.id
+  role = aws_iam_role.control_plane_task.id
 
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = ["sts:AssumeRole"]
-        Resource = ["arn:aws:iam::*:role/InfraView*"]
+        Effect = "Allow"
+        Action = ["sts:AssumeRole"]
+        Resource = [
+          "arn:aws:iam::*:role/InfraViewReadRole",
+          "arn:aws:iam::*:role/InfraViewProvisionRole"
+        ]
+        Condition = {
+          StringLike = {
+            "sts:ExternalId" = "iv-*"
+          }
+        }
       },
       {
         Effect   = "Allow"
@@ -78,11 +112,13 @@ resource "aws_iam_role_policy" "ecs_task_sts" {
 }
 
 resource "aws_lb" "main" {
-  name               = "${var.project_name}-${var.environment}-alb"
-  internal           = false
-  load_balancer_type = "application"
-  security_groups    = [aws_security_group.alb.id]
-  subnets            = aws_subnet.public[*].id
+  name = "${var.project_name}-${var.environment}-alb"
+  #trivy:ignore:AWS-0053 - Internet-facing ALB is intentional and protected by AWS WAFv2
+  internal                   = false
+  load_balancer_type         = "application"
+  drop_invalid_header_fields = true
+  security_groups            = [aws_security_group.alb.id]
+  subnets                    = aws_subnet.public[*].id
 }
 
 resource "aws_lb_target_group" "web" {
@@ -115,10 +151,37 @@ resource "aws_lb_target_group" "control_plane" {
   }
 }
 
-resource "aws_lb_listener" "http" {
+resource "aws_lb_listener" "http_redirect" {
   load_balancer_arn = aws_lb.main.arn
   port              = 80
   protocol          = "HTTP"
+
+  default_action {
+    type = "redirect"
+    redirect {
+      port        = "443"
+      protocol    = "HTTPS"
+      status_code = "HTTP_301"
+    }
+  }
+}
+
+resource "aws_acm_certificate" "alb" {
+  count             = var.acm_certificate_arn == "" ? 1 : 0
+  domain_name       = var.domain_name
+  validation_method = "DNS"
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_lb_listener" "https" {
+  load_balancer_arn = aws_lb.main.arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = var.acm_certificate_arn != "" ? var.acm_certificate_arn : aws_acm_certificate.alb[0].arn
 
   default_action {
     type             = "forward"
@@ -127,7 +190,7 @@ resource "aws_lb_listener" "http" {
 }
 
 resource "aws_lb_listener_rule" "api" {
-  listener_arn = aws_lb_listener.http.arn
+  listener_arn = aws_lb_listener.https.arn
   priority     = 10
 
   action {
@@ -149,7 +212,7 @@ resource "aws_ecs_task_definition" "control_plane" {
   cpu                      = "1024"
   memory                   = "2048"
   execution_role_arn       = aws_iam_role.ecs_execution.arn
-  task_role_arn            = aws_iam_role.ecs_task.arn
+  task_role_arn            = aws_iam_role.control_plane_task.arn
 
   container_definitions = jsonencode([{
     name         = "control-plane"
@@ -205,7 +268,7 @@ resource "aws_ecs_task_definition" "web" {
     essential    = true
     portMappings = [{ containerPort = 3000, protocol = "tcp" }]
     environment = [
-      { name = "NEXT_PUBLIC_API_URL", value = "http://${aws_lb.main.dns_name}" }
+      { name = "NEXT_PUBLIC_API_URL", value = "https://${aws_lb.main.dns_name}" }
     ]
     logConfiguration = {
       logDriver = "awslogs"
@@ -244,7 +307,7 @@ resource "aws_ecs_task_definition" "ai_engine" {
   cpu                      = "1024"
   memory                   = "2048"
   execution_role_arn       = aws_iam_role.ecs_execution.arn
-  task_role_arn            = aws_iam_role.ecs_task.arn
+  task_role_arn            = aws_iam_role.ai_engine_task.arn
 
   container_definitions = jsonencode([{
     name         = "ai-engine"
@@ -285,7 +348,7 @@ resource "aws_ecs_task_definition" "workflow_engine" {
   cpu                      = "512"
   memory                   = "1024"
   execution_role_arn       = aws_iam_role.ecs_execution.arn
-  task_role_arn            = aws_iam_role.ecs_task.arn
+  task_role_arn            = aws_iam_role.workflow_engine_task.arn
 
   container_definitions = jsonencode([{
     name      = "workflow-engine"

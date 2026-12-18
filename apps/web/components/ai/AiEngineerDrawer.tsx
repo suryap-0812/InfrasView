@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Bot, Loader2, Send, Sparkles, Wand2, X } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -34,13 +34,7 @@ export function AiEngineerDrawer() {
 
   const [input, setInput] = useState('');
   const [turns, setTurns] = useState<ChatTurn[]>([]);
-
-  useEffect(() => {
-    if (aiDrawerOpen && aiPrefillPrompt) {
-      setInput(aiPrefillPrompt);
-      setAiPrefillPrompt(null);
-    }
-  }, [aiDrawerOpen, aiPrefillPrompt, setAiPrefillPrompt]);
+  const effectiveInput = aiPrefillPrompt ?? input;
 
   const chatMutation = useMutation({
     mutationFn: (message: string) =>
@@ -64,6 +58,7 @@ export function AiEngineerDrawer() {
     if (!trimmed || chatMutation.isPending) return;
     setTurns((prev) => [...prev, { role: 'user', text: trimmed }]);
     setInput('');
+    setAiPrefillPrompt(null);
     chatMutation.mutate(trimmed);
   };
 
@@ -177,19 +172,22 @@ export function AiEngineerDrawer() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          send(input);
+          send(effectiveInput);
         }}
         className="flex gap-2 border-t border-[#1E2D42] p-3"
       >
         <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
+          value={effectiveInput}
+          onChange={(e) => {
+            if (aiPrefillPrompt !== null) setAiPrefillPrompt(null);
+            setInput(e.target.value);
+          }}
           placeholder="Ask AI Cloud Engineer..."
           className="h-9 flex-1 rounded-md border border-[#24344D] bg-[#131C2B] px-3 text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-[#FF9900]"
         />
         <button
           type="submit"
-          disabled={!input.trim() || chatMutation.isPending}
+          disabled={!effectiveInput.trim() || chatMutation.isPending}
           className="ui-press flex h-9 w-9 items-center justify-center rounded-md bg-[#FF9900] text-slate-950 hover:bg-[#FFB033] disabled:opacity-50"
         >
           <Send className="h-3.5 w-3.5" />

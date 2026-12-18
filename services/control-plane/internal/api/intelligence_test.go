@@ -57,9 +57,10 @@ func TestAnalyzeGraphFindings(t *testing.T) {
 }
 
 func TestHandleMetricsPrometheusFormat(t *testing.T) {
+	t.Setenv("AUTH_MODE", "local")
 	router := NewRouter(nil, nil, nil, ws.NewHub())
 
-	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/metrics", nil)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 

@@ -12,7 +12,7 @@ import (
 )
 
 func TestRouterRBACEnforcement(t *testing.T) {
-	const secret = "router-rbac-test-secret"
+	const secret = "router-rbac-test-secret-at-least-32-chars"
 	t.Setenv("AUTH_MODE", "jwt")
 	t.Setenv("INFRAVIEW_JWT_SECRET", secret)
 

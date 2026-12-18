@@ -10,7 +10,7 @@ import (
 	"github.com/infraview/cloud-platform/services/workflow-engine/internal/activities"
 )
 
-const TaskQueue = "infraview-tasks"
+const TaskQueue = "infraview-workflows"
 
 // DiscoverySyncInput configures a durable multi-region AWS discovery sync workflow.
 type DiscoverySyncInput struct {

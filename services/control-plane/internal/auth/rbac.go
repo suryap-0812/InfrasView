@@ -75,13 +75,17 @@ func HasRole(role, minRole string) bool {
 }
 
 // AuthenticateMiddleware authenticates incoming requests according to AUTH_MODE:
-// - "local" (default): attaches local-admin with approver role.
-// - "jwt": validates HMAC-SHA256 Bearer JWT using INFRAVIEW_JWT_SECRET.
+// - "jwt" (default, fail-closed): validates HMAC-SHA256 Bearer JWT using INFRAVIEW_JWT_SECRET,
+//   or internal service token via X-InfraView-Service-Token, or one-time WS ticket.
+// - "local": explicit opt-in for local dev only; attaches local-admin with approver role.
 func AuthenticateMiddleware() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			mode := strings.ToLower(strings.TrimSpace(os.Getenv("AUTH_MODE")))
-			if mode == "" || mode == "local" {
+			if mode == "" {
+				mode = "jwt"
+			}
+			if mode == "local" {
 				ctx := WithPrincipal(r.Context(), Principal{
 					Subject: "local-admin",
 					Role:    RoleApprover,
@@ -95,8 +99,34 @@ func AuthenticateMiddleware() func(http.Handler) http.Handler {
 				return
 			}
 
+			// Internal service-to-service authentication (e.g., workflow-engine, ai-engine)
+			if svcTok := strings.TrimSpace(r.Header.Get("X-InfraView-Service-Token")); svcTok != "" {
+				expected := os.Getenv("INFRAVIEW_SERVICE_TOKEN")
+				if expected != "" && hmac.Equal([]byte(svcTok), []byte(expected)) {
+					next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), Principal{
+						Subject: "internal-service",
+						Role:    RoleApprover,
+					})))
+					return
+				}
+				writeAuthError(w, http.StatusUnauthorized, "invalid service token")
+				return
+			}
+
+			// One-time WebSocket ticket (avoids putting JWTs in URL query strings)
+			if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+				if ticket := strings.TrimSpace(r.URL.Query().Get("ticket")); ticket != "" {
+					if p, ok := ConsumeWSTicket(ticket); ok {
+						next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), p)))
+						return
+					}
+					writeAuthError(w, http.StatusUnauthorized, "invalid or expired websocket ticket")
+					return
+				}
+			}
+
 			secret := os.Getenv("INFRAVIEW_JWT_SECRET")
-			if secret == "" {
+			if len(secret) < 32 {
 				writeAuthError(w, http.StatusInternalServerError, "INFRAVIEW_JWT_SECRET is not configured")
 				return
 			}
@@ -139,9 +169,8 @@ func RequireRole(minRole string) func(http.Handler) http.Handler {
 func extractBearerToken(r *http.Request) (string, error) {
 	authz := strings.TrimSpace(r.Header.Get("Authorization"))
 	if authz == "" {
-		// Allow WebSocket clients to pass ?token= when Authorization header cannot be set.
-		if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
-			if tok := strings.TrimSpace(r.URL.Query().Get("token")); tok != "" {
+		if cookie, err := r.Cookie("infraview_session"); err == nil {
+			if tok := strings.TrimSpace(cookie.Value); tok != "" {
 				return tok, nil
 			}
 		}

@@ -6,11 +6,11 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/infraview/cloud-platform/services/control-plane/internal/auth"
 	"github.com/infraview/cloud-platform/services/control-plane/internal/crypto"
 	"github.com/infraview/cloud-platform/services/control-plane/internal/store"
 )
@@ -332,7 +332,7 @@ func (s *Server) handleCheckStackDrift(w http.ResponseWriter, r *http.Request) {
 		driftStatus = "drifted"
 	}
 
-	atomic.AddUint64(&s.driftChecksTotal, 1)
+	s.driftChecksTotal.Add(1)
 
 	decision := "allowed"
 	if driftStatus == "error" {
@@ -341,7 +341,7 @@ func (s *Server) handleCheckStackDrift(w http.ResponseWriter, r *http.Request) {
 	_ = s.store.WriteAuditLog(r.Context(), store.AuditLogEntry{
 		CorrelationID: middleware.GetReqID(r.Context()),
 		ActorType:     "user",
-		ActorID:       "local-admin",
+		ActorID:       auth.ActorIDFromContext(r.Context()),
 		Action:        "stack.drift_check",
 		TargetType:    "stack",
 		TargetID:      st.ID,
@@ -390,11 +390,11 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	var b strings.Builder
 	b.WriteString("# HELP infraview_http_requests_total Total HTTP requests handled by control-plane.\n")
 	b.WriteString("# TYPE infraview_http_requests_total counter\n")
-	b.WriteString(fmt.Sprintf("infraview_http_requests_total %d\n", atomic.LoadUint64(&s.httpRequestsTotal)))
+	b.WriteString(fmt.Sprintf("infraview_http_requests_total %d\n", s.httpRequestsTotal.Load()))
 
 	b.WriteString("# HELP infraview_drift_checks_total Total stack drift checks executed.\n")
 	b.WriteString("# TYPE infraview_drift_checks_total counter\n")
-	b.WriteString(fmt.Sprintf("infraview_drift_checks_total %d\n", atomic.LoadUint64(&s.driftChecksTotal)))
+	b.WriteString(fmt.Sprintf("infraview_drift_checks_total %d\n", s.driftChecksTotal.Load()))
 
 	b.WriteString("# HELP infraview_accounts_total Number of connected AWS accounts.\n")
 	b.WriteString("# TYPE infraview_accounts_total gauge\n")

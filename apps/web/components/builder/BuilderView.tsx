@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   addEdge,
   Background,
@@ -191,7 +191,7 @@ const builderNodeTypes = { builderNode: BuilderNode };
 
 export function BuilderView() {
   const queryClient = useQueryClient();
-  const { activeAccountId, activeRegion, pendingBuilderSpec, setPendingBuilderSpec } =
+  const { activeAccountId, activeRegion, pendingBuilderSpec } =
     useExplorerStore();
   const { data: accountsData } = useQuery({
     queryKey: ['accounts'],
@@ -201,77 +201,76 @@ export function BuilderView() {
     accountsData?.accounts.find((a) => a.id === activeAccountId) || accountsData?.accounts[0];
   const [writeRoleInput, setWriteRoleInput] = useState('');
 
-  const [stackName, setStackName] = useState('infraview-app-stack');
-  const [nodes, setNodes, onNodesChange] = useNodesState<Node>([
-    {
-      id: 'sg_web',
-      type: 'builderNode',
-      position: { x: 80, y: 120 },
-      data: {
-        resourceType: 'aws_security_group',
-        label: 'Web Security Group',
-        config: { name: 'web-sg', ingress_port: 443, ingress_cidr: '10.0.0.0/16' },
-      },
-    },
-    {
-      id: 'vpc_main',
-      type: 'builderNode',
-      position: { x: 380, y: 120 },
-      data: {
-        resourceType: 'aws_vpc',
-        label: 'Main VPC',
-        config: { cidr_block: '10.0.0.0/16', enable_dns_hostnames: true },
-      },
-    },
-  ]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([
-    {
-      id: 'e-sg-vpc',
-      source: 'sg_web',
-      target: 'vpc_main',
-      label: 'DEPLOYED_IN',
-      labelStyle: { fill: '#a1a1aa', fontSize: 11, fontWeight: 500 },
-      labelBgStyle: { fill: '#09090b', fillOpacity: 0.85 },
-      markerEnd: { type: MarkerType.ArrowClosed, color: '#38bdf8' },
-      style: { stroke: '#38bdf8', strokeWidth: 1.5 },
-    },
-  ]);
+  const [stackName, setStackName] = useState(
+    () => pendingBuilderSpec?.name || 'infraview-app-stack'
+  );
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node>(
+    pendingBuilderSpec
+      ? pendingBuilderSpec.nodes.map((n, i) => ({
+          id: n.id,
+          type: 'builderNode',
+          position: n.ui || { x: 100 + i * 240, y: 140 },
+          data: {
+            resourceType: n.type,
+            label: n.label,
+            config: n.config || {},
+          },
+        }))
+      : [
+          {
+            id: 'sg_web',
+            type: 'builderNode',
+            position: { x: 80, y: 120 },
+            data: {
+              resourceType: 'aws_security_group',
+              label: 'Web Security Group',
+              config: { name: 'web-sg', ingress_port: 443, ingress_cidr: '10.0.0.0/16' },
+            },
+          },
+          {
+            id: 'vpc_main',
+            type: 'builderNode',
+            position: { x: 380, y: 120 },
+            data: {
+              resourceType: 'aws_vpc',
+              label: 'Main VPC',
+              config: { cidr_block: '10.0.0.0/16', enable_dns_hostnames: true },
+            },
+          },
+        ]
+  );
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(
+    pendingBuilderSpec
+      ? (pendingBuilderSpec.edges || []).map((e, i) => ({
+          id: `ai-edge-${i}`,
+          source: e.from,
+          target: e.to,
+          label: e.type || 'DEPLOYED_IN',
+          labelStyle: { fill: '#a1a1aa', fontSize: 11, fontWeight: 500 },
+          labelBgStyle: { fill: '#09090b', fillOpacity: 0.85 },
+          markerEnd: { type: MarkerType.ArrowClosed, color: '#38bdf8' },
+          style: { stroke: '#38bdf8', strokeWidth: 1.5 },
+        }))
+      : [
+          {
+            id: 'e-sg-vpc',
+            source: 'sg_web',
+            target: 'vpc_main',
+            label: 'DEPLOYED_IN',
+            labelStyle: { fill: '#a1a1aa', fontSize: 11, fontWeight: 500 },
+            labelBgStyle: { fill: '#09090b', fillOpacity: 0.85 },
+            markerEnd: { type: MarkerType.ArrowClosed, color: '#38bdf8' },
+            style: { stroke: '#38bdf8', strokeWidth: 1.5 },
+          },
+        ]
+  );
 
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>('vpc_main');
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(
+    () => pendingBuilderSpec?.nodes[0]?.id || 'vpc_main'
+  );
   const [tab, setTab] = useState<'props' | 'hcl' | 'deploy'>('props');
   const [compiledHcl, setCompiledHcl] = useState<string>('');
   const [deployment, setDeployment] = useState<DeploymentRecord | null>(null);
-
-  useEffect(() => {
-    if (!pendingBuilderSpec) return;
-    setStackName(pendingBuilderSpec.name || 'ai-generated-stack');
-    setNodes(
-      pendingBuilderSpec.nodes.map((n, i) => ({
-        id: n.id,
-        type: 'builderNode',
-        position: n.ui || { x: 100 + i * 240, y: 140 },
-        data: {
-          resourceType: n.type,
-          label: n.label,
-          config: n.config || {},
-        },
-      }))
-    );
-    setEdges(
-      (pendingBuilderSpec.edges || []).map((e, i) => ({
-        id: `ai-edge-${i}`,
-        source: e.from,
-        target: e.to,
-        label: e.type || 'DEPLOYED_IN',
-        markerEnd: { type: MarkerType.ArrowClosed, color: '#38bdf8' },
-        style: { stroke: '#38bdf8', strokeWidth: 1.5 },
-      }))
-    );
-    setSelectedNodeId(pendingBuilderSpec.nodes[0]?.id || null);
-    setDeployment(null);
-    setCompiledHcl('');
-    setPendingBuilderSpec(null);
-  }, [pendingBuilderSpec, setNodes, setEdges, setPendingBuilderSpec]);
 
   const selectedNode = useMemo(
     () => nodes.find((n) => n.id === selectedNodeId) || null,

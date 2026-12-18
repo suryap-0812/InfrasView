@@ -85,14 +85,14 @@ func (s *Server) handlePlanStack(w http.ResponseWriter, r *http.Request) {
 
 	trivyReport, trivyErr := s.infra.ScanTrivy(r.Context(), hcl)
 	trivyMap := map[string]any{}
-	trivyPassed := true
+	trivyPassed := false
 	if trivyErr != nil {
 		trivyMap = map[string]any{
-			"passed":         true,
+			"passed":         false,
 			"engine":         "trivy-error",
 			"findings_count": 0,
 			"findings":       []any{},
-			"note":           trivyErr.Error(),
+			"note":           "Trivy scan failed; blocking deployment by fail-closed policy",
 		}
 	} else if trivyReport != nil {
 		trivyPassed = trivyReport.Passed
@@ -128,7 +128,7 @@ func (s *Server) handlePlanStack(w http.ResponseWriter, r *http.Request) {
 	status := "awaiting_approval"
 	var errMsg *string
 
-	if !opaReport.Passed {
+	if !opaReport.Passed || !trivyPassed {
 		status = "policy_failed"
 	} else if stsErr != nil {
 		status = "failed"
@@ -186,6 +186,33 @@ func (s *Server) handlePlanStack(w http.ResponseWriter, r *http.Request) {
 	s.hub.Broadcast("deployment.updated", dep)
 
 	writeJSON(w, http.StatusOK, dep)
+}
+
+func (s *Server) handlePolicyCheckStack(w http.ResponseWriter, r *http.Request) {
+	stackID := chi.URLParam(r, "id")
+	st, err := s.store.GetStack(r.Context(), stackID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "stack not found")
+		return
+	}
+	hcl, err := s.infra.CompileHCL(&st.Spec)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	opaReport, err := s.infra.EvaluateOPA(r.Context(), &st.Spec)
+	if err != nil {
+		writeSafeError(w, r, http.StatusBadGateway, "OPA evaluation failed", err)
+		return
+	}
+	trivyReport, trivyErr := s.infra.ScanTrivy(r.Context(), hcl)
+	trivyPassed := trivyErr == nil && trivyReport != nil && trivyReport.Passed
+	passed := opaReport.Passed && trivyPassed
+	writeJSON(w, http.StatusOK, map[string]any{
+		"passed": passed,
+		"opa":    opaReport,
+		"trivy":  trivyReport,
+	})
 }
 
 func (s *Server) handleListDeployments(w http.ResponseWriter, r *http.Request) {

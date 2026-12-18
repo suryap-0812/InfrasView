@@ -3,8 +3,14 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"log"
+	"net"
 	"net/http"
+	"os"
+	"strconv"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -24,8 +30,8 @@ type Server struct {
 	infra             *infra.Engine
 	hub               *ws.Hub
 	wf                *workflow.Client
-	httpRequestsTotal uint64
-	driftChecksTotal  uint64
+	httpRequestsTotal atomic.Uint64
+	driftChecksTotal  atomic.Uint64
 }
 
 func NewRouter(st *store.Store, disc *discovery.Service, inf *infra.Engine, hub *ws.Hub) http.Handler {
@@ -43,9 +49,11 @@ func NewRouter(st *store.Store, disc *discovery.Service, inf *infra.Engine, hub 
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 	r.Use(corsMiddleware)
+	r.Use(maxBodyMiddleware(1 << 20))
+	r.Use(rateLimitMiddleware())
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			atomic.AddUint64(&s.httpRequestsTotal, 1)
+			s.httpRequestsTotal.Add(1)
 			next.ServeHTTP(w, req)
 		})
 	})
@@ -53,7 +61,6 @@ func NewRouter(st *store.Store, disc *discovery.Service, inf *infra.Engine, hub 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "control-plane"})
 	})
-	r.Get("/metrics", s.handleMetrics)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(auth.AuthenticateMiddleware())
@@ -74,7 +81,9 @@ func NewRouter(st *store.Store, disc *discovery.Service, inf *infra.Engine, hub 
 			r.Get("/stacks", s.handleListStacks)
 			r.Get("/stacks/{id}/deployments", s.handleListDeployments)
 			r.Post("/ai/chat", s.handleAIChat)
+			r.Post("/ws/ticket", s.handleWSTicket)
 			r.Get("/ws", s.hub.HandleWS)
+			r.Get("/metrics", s.handleMetrics)
 		})
 
 		// Operator+ endpoints (account connect/sync, stack mutations, compile/plan/drift)
@@ -89,6 +98,7 @@ func NewRouter(st *store.Store, disc *discovery.Service, inf *infra.Engine, hub 
 			r.Post("/stacks", s.handleSaveStack)
 			r.Post("/stacks/compile", s.handleCompileSpec)
 			r.Post("/stacks/{id}/plan", s.handlePlanStack)
+			r.Post("/stacks/{id}/policy-check", s.handlePolicyCheckStack)
 			r.Post("/stacks/{id}/drift", s.handleCheckStackDrift)
 		})
 
@@ -106,16 +116,95 @@ func NewRouter(st *store.Store, disc *discovery.Service, inf *infra.Engine, hub 
 }
 
 func corsMiddleware(next http.Handler) http.Handler {
+	allowed := ws.AllowedOrigins()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		origin := r.Header.Get("Origin")
+		if origin != "" && allowed[origin] {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Credentials", "true")
+			w.Header().Set("Vary", "Origin")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-InfraView-Service-Token")
+		}
 		if r.Method == http.MethodOptions {
+			if origin != "" && !allowed[origin] {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func maxBodyMiddleware(limit int64) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Body != nil {
+				r.Body = http.MaxBytesReader(w, r.Body, limit)
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func rateLimitMiddleware() func(http.Handler) http.Handler {
+	rpm := 120
+	if raw := os.Getenv("RATE_LIMIT_RPM"); raw != "" {
+		if v, err := strconv.Atoi(raw); err == nil && v > 0 {
+			rpm = v
+		}
+	}
+	type bucket struct {
+		count   int
+		resetAt time.Time
+	}
+	var mu sync.Mutex
+	buckets := make(map[string]*bucket)
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/healthz" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			ip, _, err := net.SplitHostPort(r.RemoteAddr)
+			if err != nil {
+				ip = r.RemoteAddr
+			}
+			now := time.Now()
+			mu.Lock()
+			b, ok := buckets[ip]
+			if !ok || now.After(b.resetAt) {
+				b = &bucket{count: 0, resetAt: now.Add(time.Minute)}
+				buckets[ip] = b
+			}
+			b.count++
+			allowed := b.count <= rpm
+			mu.Unlock()
+
+			if !allowed {
+				writeError(w, http.StatusTooManyRequests, "rate limit exceeded")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func (s *Server) handleWSTicket(w http.ResponseWriter, r *http.Request) {
+	p, ok := auth.FromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	ticket, err := auth.IssueWSTicket(p)
+	if err != nil {
+		writeSafeError(w, r, http.StatusInternalServerError, "failed to issue websocket ticket", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"ticket": ticket})
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
@@ -126,6 +215,13 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
 
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func writeSafeError(w http.ResponseWriter, r *http.Request, status int, publicMsg string, err error) {
+	if err != nil {
+		log.Printf("req=%s status=%d msg=%q err=%v", middleware.GetReqID(r.Context()), status, publicMsg, err)
+	}
+	writeError(w, status, publicMsg)
 }
 
 func (s *Server) handleGenerateExternalID(w http.ResponseWriter, _ *http.Request) {

@@ -50,9 +50,9 @@ class Finding(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    account_id: Optional[str] = ""
-    region: Optional[str] = ""
-    message: str
+    account_id: Optional[str] = Field(default="", max_length=64, pattern=r"^[a-zA-Z0-9_-]*$")
+    region: Optional[str] = Field(default="", max_length=32, pattern=r"^[a-z0-9-]*$")
+    message: str = Field(..., min_length=1, max_length=4000)
 
 
 class ChatResponse(BaseModel):

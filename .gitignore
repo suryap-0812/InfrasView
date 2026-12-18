@@ -84,6 +84,7 @@ secrets/
 # ==========================================
 *.log
 tmp/
+scratch/
 trivy-report*.json
 opa-report*.json
 *.sarif

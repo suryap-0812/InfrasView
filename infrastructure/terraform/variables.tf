@@ -47,7 +47,24 @@ variable "db_username" {
 }
 
 variable "image_tag" {
-  description = "Container image tag deployed to ECS Fargate."
+  description = "Immutable container image tag (e.g. git SHA) deployed to ECS Fargate."
   type        = string
-  default     = "latest"
+  default     = "v0.1.0"
+}
+
+variable "acm_certificate_arn" {
+  description = "Optional ARN of an existing ACM TLS certificate attached to the ALB HTTPS (443) listener. When empty, an ACM certificate is provisioned for var.domain_name."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.acm_certificate_arn == "" || can(regex("^arn:aws:acm:[a-z0-9-]+:[0-9]{12}:certificate/[a-zA-Z0-9-]+$", var.acm_certificate_arn))
+    error_message = "acm_certificate_arn must be empty or a valid ACM certificate ARN."
+  }
+}
+
+variable "domain_name" {
+  description = "Domain name for the conditional ACM TLS certificate when acm_certificate_arn is empty."
+  type        = string
+  default     = "app.infraview.internal"
 }

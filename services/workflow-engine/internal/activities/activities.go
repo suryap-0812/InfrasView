@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 )
@@ -177,6 +178,9 @@ func (a *Activities) postJSON(ctx context.Context, path string, body any, target
 		return fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if svcToken := os.Getenv("INFRAVIEW_SERVICE_TOKEN"); svcToken != "" {
+		req.Header.Set("X-InfraView-Service-Token", svcToken)
+	}
 
 	client := a.HTTPClient
 	if client == nil {
@@ -188,7 +192,7 @@ func (a *Activities) postJSON(ctx context.Context, path string, body any, target
 	}
 	defer resp.Body.Close()
 
-	respBytes, err := io.ReadAll(resp.Body)
+	respBytes, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return fmt.Errorf("read response: %w", err)
 	}
