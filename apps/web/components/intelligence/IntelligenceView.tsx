@@ -27,7 +27,7 @@ const SEVERITY_STYLE: Record<string, string> = {
   high: 'border-amber-700/70 bg-amber-950/60 text-amber-300',
   medium: 'border-yellow-700/60 bg-yellow-950/40 text-yellow-300',
   low: 'border-sky-800/60 bg-sky-950/40 text-sky-300',
-  info: 'border-zinc-700 bg-zinc-900 text-zinc-300',
+  info: 'border-[#1E2D42] bg-[#162032] text-slate-300',
 };
 
 export function IntelligenceView() {
@@ -145,15 +145,15 @@ export function IntelligenceView() {
   };
 
   return (
-    <div className="flex h-full w-full flex-col overflow-y-auto bg-zinc-950 p-5 text-zinc-100">
+    <div className="flex h-full w-full flex-col overflow-y-auto bg-[#0B111B] p-5 text-slate-100">
       {/* Header */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-base font-semibold tracking-tight text-zinc-100">
-            <Sparkles className="h-4 w-4 text-violet-400" />
+          <h1 className="flex items-center gap-2 text-base font-semibold tracking-tight text-slate-100">
+            <Sparkles className="h-4 w-4 text-[#FF9900]" />
             Cloud Intelligence &amp; Governance
           </h1>
-          <p className="mt-0.5 text-xs text-zinc-400">
+          <p className="mt-0.5 text-xs text-slate-400">
             Cost Explorer, security &amp; unused-resource posture, stack drift detection, and
             control-plane audit timeline
             {selectedAccount ? ` • ${selectedAccount.alias} (${selectedAccount.aws_account_id})` : ''}
@@ -174,7 +174,7 @@ export function IntelligenceView() {
           </button>
           <button
             onClick={refreshAll}
-            className="ui-press flex h-8 items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-3 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+            className="ui-press flex h-8 items-center gap-1.5 rounded-md border border-[#1E2D42] bg-[#162032] px-3 text-xs font-medium text-slate-200 hover:bg-[#1E2D42]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Refresh
@@ -185,18 +185,18 @@ export function IntelligenceView() {
       {/* Top Row: Cost Explorer + Drift Check */}
       <div className="mb-5 grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
         {/* Cost Explorer Card */}
-        <section className="ui-enter flex min-h-[220px] flex-col rounded-xl border border-zinc-800 bg-zinc-900/40 p-4 lg:col-span-7">
+        <section className="ui-enter flex min-h-[220px] flex-col rounded-xl border border-[#1E2D42] bg-[#0F172A] p-4 lg:col-span-7">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="flex h-7 w-7 items-center justify-center rounded-md bg-emerald-500/15 text-emerald-400">
                 <DollarSign className="h-4 w-4" />
               </div>
               <div>
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
                   Cost Explorer Summary
                 </h2>
                 {costData?.period_start && costData?.period_end && (
-                  <p className="text-[11px] text-zinc-500">
+                  <p className="text-[11px] text-slate-500">
                     {costData.period_start} → {costData.period_end}
                   </p>
                 )}
@@ -209,18 +209,18 @@ export function IntelligenceView() {
                   {costData.currency === 'USD' || !costData.currency ? '$' : `${costData.currency} `}
                   {costData.total_cost.toFixed(2)}
                 </div>
-                <div className="text-[11px] text-zinc-500">Period Total</div>
+                <div className="text-[11px] text-slate-500">Period Total</div>
               </div>
             )}
           </div>
 
           {!accountId ? (
-            <div className="flex flex-1 items-center justify-center rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-4 text-xs text-zinc-400">
+            <div className="flex flex-1 items-center justify-center rounded-lg border border-[#1E2D42] bg-[#162032]/60 p-4 text-xs text-slate-400">
               Connect an AWS account to inspect Cost Explorer spend.
             </div>
           ) : costQuery.isLoading ? (
             <div className="flex flex-1 flex-col justify-between space-y-3 py-1">
-              <div className="flex items-center gap-2 text-xs text-zinc-400">
+              <div className="flex items-center gap-2 text-xs text-slate-400">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-400" />
                 Fetching Cost Explorer data...
               </div>
@@ -228,11 +228,11 @@ export function IntelligenceView() {
                 {[78, 52, 34].map((w, i) => (
                   <div key={i} className="space-y-1.5">
                     <div className="flex justify-between">
-                      <div className="h-3 w-28 rounded bg-zinc-800/80" />
-                      <div className="h-3 w-12 rounded bg-zinc-800/80" />
+                      <div className="h-3 w-28 rounded bg-[#162032]" />
+                      <div className="h-3 w-12 rounded bg-[#162032]" />
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-zinc-800/60">
-                      <div className="h-full rounded-full bg-zinc-700/60" style={{ width: `${w}%` }} />
+                    <div className="h-1.5 w-full rounded-full bg-[#162032]">
+                      <div className="h-full rounded-full bg-[#1E2D42]" style={{ width: `${w}%` }} />
                     </div>
                   </div>
                 ))}
@@ -245,13 +245,13 @@ export function IntelligenceView() {
           ) : (
             <div className="space-y-3">
               {costData?.note && (
-                <p className="rounded-md border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 text-[11px] text-zinc-400">
+                <p className="rounded-md border border-[#1E2D42] bg-[#162032] px-2.5 py-1.5 text-[11px] text-slate-400">
                   {costData.note}
                 </p>
               )}
 
               {(costData?.by_service || []).length === 0 ? (
-                <p className="text-xs text-zinc-500">No service-level cost breakdown returned.</p>
+                <p className="text-xs text-slate-500">No service-level cost breakdown returned.</p>
               ) : (
                 <div className="space-y-2">
                   {(costData?.by_service || []).slice(0, 6).map((item) => {
@@ -259,12 +259,12 @@ export function IntelligenceView() {
                     return (
                       <div key={item.service} className="space-y-1">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="truncate text-zinc-300">{item.service}</span>
-                          <span className="font-mono tabular-nums text-zinc-200">
+                          <span className="truncate text-slate-300">{item.service}</span>
+                          <span className="font-mono tabular-nums text-slate-200">
                             ${item.amount.toFixed(2)}
                           </span>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#162032]">
                           <div
                             className="h-full rounded-full bg-emerald-500/80 transition-[width] duration-300 ease-[var(--ease-out)]"
                             style={{ width: `${pct}%` }}
@@ -280,17 +280,17 @@ export function IntelligenceView() {
         </section>
 
         {/* Stack Drift Check Card */}
-        <section className="ui-enter flex min-h-[220px] flex-col rounded-xl border border-zinc-800 bg-zinc-900/40 p-4 lg:col-span-5">
+        <section className="ui-enter flex min-h-[220px] flex-col rounded-xl border border-[#1E2D42] bg-[#0F172A] p-4 lg:col-span-5">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="flex h-7 w-7 items-center justify-center rounded-md bg-sky-500/15 text-sky-400">
                 <GitCompare className="h-4 w-4" />
               </div>
               <div>
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
                   Stack Drift Detection
                 </h2>
-                <p className="text-[11px] text-zinc-500">
+                <p className="text-[11px] text-slate-500">
                   Compare OpenTofu state against live AWS
                 </p>
               </div>
@@ -298,12 +298,12 @@ export function IntelligenceView() {
           </div>
 
           {stacksQuery.isLoading ? (
-            <div className="flex items-center gap-2 py-6 text-xs text-zinc-400">
+            <div className="flex items-center gap-2 py-6 text-xs text-slate-400">
               <Loader2 className="h-4 w-4 animate-spin text-sky-400" />
               Loading stacks...
             </div>
           ) : stacks.length === 0 ? (
-            <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-4 text-xs text-zinc-400">
+            <div className="rounded-lg border border-[#1E2D42] bg-[#162032]/60 p-4 text-xs text-slate-400">
               No saved stacks yet. Create and plan a stack in <strong>Builder</strong> to run
               drift checks.
             </div>
@@ -315,14 +315,14 @@ export function IntelligenceView() {
                 return (
                   <div
                     key={st.id}
-                    className="ui-hover-surface rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"
+                    className="ui-hover-surface rounded-lg border border-[#1E2D42] bg-[#162032]/70 p-3"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-zinc-100">
+                        <div className="truncate text-xs font-semibold text-slate-100">
                           {st.name}
                         </div>
-                        <div className="font-mono text-[10px] text-zinc-500">
+                        <div className="font-mono text-[10px] text-slate-500">
                           {st.region} • {st.status}
                         </div>
                       </div>
@@ -341,7 +341,7 @@ export function IntelligenceView() {
                     </div>
 
                     {drift && (
-                      <div className="mt-2.5 border-t border-zinc-800/80 pt-2 text-[11px]">
+                      <div className="mt-2.5 border-t border-[#1E2D42] pt-2 text-[11px]">
                         <div className="flex items-center justify-between">
                           <span
                             className={`inline-flex items-center gap-1 font-medium ${
@@ -361,7 +361,7 @@ export function IntelligenceView() {
                             )}
                           </span>
                           {drift.checked_at && (
-                            <span className="font-mono text-[10px] text-zinc-500">
+                            <span className="font-mono text-[10px] text-slate-500">
                               {new Date(drift.checked_at).toLocaleTimeString()}
                             </span>
                           )}
@@ -376,7 +376,7 @@ export function IntelligenceView() {
                           </ul>
                         )}
                         {drift.output && (
-                          <pre className="mt-1.5 max-h-24 overflow-auto rounded bg-zinc-900 p-2 font-mono text-[10px] text-zinc-300">
+                          <pre className="mt-1.5 max-h-24 overflow-auto rounded bg-[#0B111B] p-2 font-mono text-[10px] text-slate-300">
                             {drift.output}
                           </pre>
                         )}
@@ -398,23 +398,23 @@ export function IntelligenceView() {
       {/* Bottom Row: Findings + Audit Log */}
       <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
         {/* Findings Panel */}
-        <section className="ui-enter flex min-h-[340px] flex-col rounded-xl border border-zinc-800 bg-zinc-900/40 p-4 lg:col-span-7">
+        <section className="ui-enter flex min-h-[340px] flex-col rounded-xl border border-[#1E2D42] bg-[#0F172A] p-4 lg:col-span-7">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-md bg-amber-500/15 text-amber-400">
+              <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[#FF9900]/15 text-[#FF9900]">
                 <ShieldAlert className="h-4 w-4" />
               </div>
               <div>
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
                   Security, Unused &amp; Drift Findings
                 </h2>
-                <p className="text-[11px] text-zinc-500">
+                <p className="text-[11px] text-slate-500">
                   Automated posture checks across discovered resources
                 </p>
               </div>
             </div>
 
-            <div className="flex rounded-md border border-zinc-800 bg-zinc-950 p-0.5 text-[11px]">
+            <div className="flex rounded-md border border-[#1E2D42] bg-[#0B111B] p-0.5 text-[11px]">
               {(
                 [
                   { id: 'all', label: `All (${categoryCounts.all})` },
@@ -428,8 +428,8 @@ export function IntelligenceView() {
                   onClick={() => setFindingFilter(tab.id)}
                   className={`ui-press rounded px-2 py-1 font-medium tabular-nums transition-[background-color,color] duration-150 ${
                     findingFilter === tab.id
-                      ? 'bg-zinc-800 text-zinc-100'
-                      : 'text-zinc-400 hover:text-zinc-200'
+                      ? 'bg-[#1E2D42] text-slate-100'
+                      : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   {tab.label}
@@ -439,8 +439,8 @@ export function IntelligenceView() {
           </div>
 
           {findingsQuery.isLoading ? (
-            <div className="flex items-center gap-2 py-6 text-xs text-zinc-400">
-              <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
+            <div className="flex items-center gap-2 py-6 text-xs text-slate-400">
+              <Loader2 className="h-4 w-4 animate-spin text-[#FF9900]" />
               Evaluating infrastructure findings...
             </div>
           ) : findingsQuery.isError ? (
@@ -453,7 +453,7 @@ export function IntelligenceView() {
               <div className="text-xs font-medium text-emerald-300">
                 No {findingFilter === 'all' ? '' : `${findingFilter} `}findings detected
               </div>
-              <p className="mt-1 max-w-sm text-[11px] text-zinc-500">
+              <p className="mt-1 max-w-sm text-[11px] text-slate-500">
                 Automated security, unused-resource, and drift checks are clear for the current scope.
               </p>
             </div>
@@ -462,7 +462,7 @@ export function IntelligenceView() {
               {filteredFindings.map((f, idx) => (
                 <div
                   key={f.id || `${f.title}-${idx}`}
-                  className="ui-hover-surface rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"
+                  className="ui-hover-surface rounded-lg border border-[#1E2D42] bg-[#162032]/70 p-3"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -473,18 +473,18 @@ export function IntelligenceView() {
                       >
                         {f.severity}
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                      <span className="inline-flex items-center gap-1 rounded bg-[#0F172A] px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
                         {f.category === 'unused' ? (
-                          <Trash2 className="h-3 w-3 text-zinc-400" />
+                          <Trash2 className="h-3 w-3 text-slate-400" />
                         ) : f.category === 'drift' ? (
                           <GitCompare className="h-3 w-3 text-sky-400" />
                         ) : (
-                          <ShieldAlert className="h-3 w-3 text-amber-400" />
+                          <ShieldAlert className="h-3 w-3 text-[#FF9900]" />
                         )}
                         {f.category}
                       </span>
                       {f.region && (
-                        <span className="font-mono text-[10px] text-zinc-500">{f.region}</span>
+                        <span className="font-mono text-[10px] text-slate-500">{f.region}</span>
                       )}
                     </div>
 
@@ -492,7 +492,7 @@ export function IntelligenceView() {
                       {f.resource_id && (
                         <button
                           onClick={() => inspectFinding(f)}
-                          className="ui-press rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 hover:border-zinc-700 hover:text-white"
+                          className="ui-press rounded border border-[#1E2D42] bg-[#0F172A] px-2 py-0.5 text-[11px] text-slate-300 hover:border-[#FF9900]/50 hover:text-white"
                         >
                           Inspect
                         </button>
@@ -507,13 +507,13 @@ export function IntelligenceView() {
                     </div>
                   </div>
 
-                  <div className="mt-2 text-xs font-semibold text-zinc-100">{f.title}</div>
+                  <div className="mt-2 text-xs font-semibold text-slate-100">{f.title}</div>
                   {f.description && (
-                    <p className="mt-1 text-[11px] text-zinc-400">{f.description}</p>
+                    <p className="mt-1 text-[11px] text-slate-400">{f.description}</p>
                   )}
                   {f.recommendation && (
-                    <p className="mt-1 text-[11px] text-zinc-300">
-                      <span className="text-zinc-500">Fix: </span>
+                    <p className="mt-1 text-[11px] text-slate-300">
+                      <span className="text-slate-500">Fix: </span>
                       {f.recommendation}
                     </p>
                   )}
@@ -524,23 +524,23 @@ export function IntelligenceView() {
         </section>
 
         {/* Audit Log Timeline */}
-        <section className="ui-enter flex min-h-[340px] flex-col rounded-xl border border-zinc-800 bg-zinc-900/40 p-4 lg:col-span-5">
+        <section className="ui-enter flex min-h-[340px] flex-col rounded-xl border border-[#1E2D42] bg-[#0F172A] p-4 lg:col-span-5">
           <div className="mb-3 flex items-center gap-2">
             <div className="flex h-7 w-7 items-center justify-center rounded-md bg-violet-500/15 text-violet-400">
               <Activity className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
                 Audit Log Timeline
               </h2>
-              <p className="text-[11px] text-zinc-500">
+              <p className="text-[11px] text-slate-500">
                 Immutable control-plane &amp; OPA decisions
               </p>
             </div>
           </div>
 
           {auditQuery.isLoading ? (
-            <div className="flex items-center gap-2 py-6 text-xs text-zinc-400">
+            <div className="flex items-center gap-2 py-6 text-xs text-slate-400">
               <Loader2 className="h-4 w-4 animate-spin text-violet-400" />
               Loading audit trail...
             </div>
@@ -549,11 +549,11 @@ export function IntelligenceView() {
               {(auditQuery.error as Error).message}
             </div>
           ) : auditLogs.length === 0 ? (
-            <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-4 text-xs text-zinc-400">
+            <div className="rounded-lg border border-[#1E2D42] bg-[#162032]/60 p-4 text-xs text-slate-400">
               No audit log entries recorded yet.
             </div>
           ) : (
-            <div className="relative max-h-[400px] space-y-2.5 overflow-y-auto pl-4 pr-1 before:absolute before:bottom-2 before:left-1.5 before:top-2 before:w-px before:bg-zinc-800">
+            <div className="relative max-h-[400px] space-y-2.5 overflow-y-auto pl-4 pr-1 before:absolute before:bottom-2 before:left-1.5 before:top-2 before:w-px before:bg-[#1E2D42]">
               {auditLogs.slice(0, 25).map((log) => {
                 const isDenied =
                   log.decision === 'deny' ||
@@ -562,15 +562,15 @@ export function IntelligenceView() {
                 return (
                   <div
                     key={log.id}
-                    className="relative rounded-lg border border-zinc-800/80 bg-zinc-950/70 p-2.5 text-xs"
+                    className="relative rounded-lg border border-[#1E2D42] bg-[#162032]/70 p-2.5 text-xs"
                   >
                     <span
-                      className={`absolute -left-[13px] top-3.5 h-2 w-2 rounded-full ring-2 ring-zinc-950 ${
+                      className={`absolute -left-[13px] top-3.5 h-2 w-2 rounded-full ring-2 ring-[#0F172A] ${
                         isDenied ? 'bg-rose-400' : 'bg-emerald-400'
                       }`}
                     />
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] font-semibold text-zinc-200">
+                      <span className="font-mono text-[11px] font-semibold text-slate-200">
                         {log.action}
                       </span>
                       <span
@@ -583,7 +583,7 @@ export function IntelligenceView() {
                         {log.decision}
                       </span>
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[11px] text-zinc-500">
+                    <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500">
                       <span className="font-mono">
                         {log.actor_type}:{log.actor_id}
                         {log.target_type ? ` → ${log.target_type}` : ''}

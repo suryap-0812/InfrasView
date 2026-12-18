@@ -234,3 +234,48 @@ Executed via 2-worker Swarm (`ui-auditor` + `ui-polisher`) against live `http://
 
 ### 2026-12-17 — `.gitignore` Update
 - Updated `.gitignore` to also ignore Playwright/test output directories (`test-results/`, `playwright-report/`, `.playwright/`). Verified `git status -s` has no untracked runtime caches (`.terraform/`, `.venv/`, `.next/`, `.infraview-workspaces/` are all properly ignored).
+
+### 2026-12-18 — AWS Cloud Console Theme, Custom SVG Icons & Grouped Topology Redesign
+Redesigned `apps/web` to improve business visibility and cloud-console ergonomics (keeping InfraView's own logo, adopting an AWS-inspired Cloud Navy + Amber `#FF9900` theme):
+
+- **Palette & Typography**:
+  - `apps/web/app/layout.tsx`: Switched UI font to `Plus Jakarta Sans` + `JetBrains Mono` with `#0B111B` base background.
+  - `apps/web/app/globals.css`: Added AWS Cloud Navy surface tokens (`#0B111B`, `#0F172A`, `#162032`, `#1E2D42`, `#FF9900`, `#38BDF8`).
+- **Custom SVG Assets (`apps/web/components/icons/AwsServiceIcons.tsx`)**:
+  - Created custom InfraView cloud-graph logo (`InfraViewLogo`) and full-color AWS-inspired SVG service icons (`vpc`, `subnet`, `security_group`, `ec2`, `lambda`, `rds`, `s3`, `elb`, `iam`).
+- **Two-Tier TopBar (`apps/web/components/ide/TopBar.tsx`)**:
+  - Tier 1: Brand + `Explorer | Builder | Intelligence` tabs with `#FF9900` active indicator + `AI Engineer`, `Live`, `Sync AWS`, and `Add Account`.
+  - Tier 2 (Explorer mode): Account selector, Region filter, Service filter, Search bar, and **Grouped Zones / Flat Graph** toggle (`groupedView` in `useExplorerStore.ts`).
+- **Grouped Cloud Topology (`apps/web/components/canvas/GroupZoneNode.tsx`, `apps/web/lib/groupedLayout.ts`, `InfraCanvas.tsx`, `AwsResourceNode.tsx`)**:
+  - Organizes discovered resources into a **Global / IAM & Storage** zone and per-**VPC** zone containers (with CIDR & resource count headers) while preserving a flat ELK.js mode toggle.
+- **Upgraded Resource Inspector (`apps/web/components/inspector/ResourceInspector.tsx`)**:
+  - Added full-color service icon header, prominent **Explain with AI** button, **named clickable relationships** (resolving peer resource names/types from the graph), and a **Key-Value Configuration Table** with a `Raw JSON` toggle.
+- **Harmonized Views**: Updated `BuilderView.tsx`, `AiEngineerDrawer.tsx`, `ConnectAccountModal.tsx`, and `ExplorerShell.tsx` to match the AWS Cloud Navy + Amber palette.
+- **Error Fixed During Build**: `ResourceInspector.tsx` referenced `s.id`, `s.namespace`, `s.metric_name` on `ResourceMetricSeries`; updated to `s.name`, `s.stat`, `s.label`, and `metricsData.series ?? metricsData.metrics`.
+- **Verification**: `pnpm build` in `apps/web` exited with code `0` (`Compiled successfully in 7.6s`, `Finished TypeScript in 10.0s`).
+
+### 2026-12-18 — Production-Readiness Improvements Complete (Trivy, Temporal Dispatch, JWT/RBAC, S3 Remote State, Expanded Builder & UI Sparklines)
+Executed via 4-worker Swarm (`infra-trivy-hcl`, `control-plane-wire`, `frontend-polish`, `monitor`), landed into `c:\Dev\Project-dir\InfraView`, and verified end-to-end:
+
+1. **Trivy IaC Security Scanning & Expanded HCL Compiler (`packages/cloud-schema`, `services/infrastructure-engine`)**:
+   - `packages/cloud-schema/infraspec.go`: Added `aws_internet_gateway`, `aws_lb`, `aws_lambda_function`, `aws_iam_role` to `SupportedBuilderTypes`; added optional `BackendBucket` (`backend_bucket`) to `InfraSpec`.
+   - `services/infrastructure-engine/internal/compiler/hcl.go` & `hcl_test.go`: Added HCL compilation + edge wiring for the 4 new resource types and optional `backend "s3"` block (`spec.BackendBucket` or `S3_BUCKET_STATE`).
+   - `services/infrastructure-engine/internal/policy/trivy.go` & `trivy_test.go`: Added `ScanTrivy(ctx, hcl)` running `trivy config --format json` or Docker `aquasec/trivy:latest` (with graceful `trivy-unavailable` fallback), exported via `services/infrastructure-engine/pkg/infra/engine.go`.
+
+2. **Control Plane JWT/RBAC, Trivy Persistence & Temporal Dispatch (`services/control-plane`)**:
+   - `internal/auth/rbac.go` & `rbac_test.go`: Added `AUTH_MODE=local` (default `local-admin` with `approver` role) and `AUTH_MODE=jwt` (HMAC-SHA256 Bearer JWT with `viewer`, `operator`, `approver` role enforcement in `internal/api/router.go` & `router_rbac_test.go`).
+   - `internal/store/stacks.go` & `internal/api/stacks.go`: Persisted and returned `trivy_report` JSONB on `deployments` during `handlePlanStack`.
+   - `internal/workflow/client.go` & `client_test.go`: Added optional Temporal dispatch (`TEMPORAL_ENABLED=true`, `TEMPORAL_ADDRESS`) with clean fallback to direct execution when Temporal is offline.
+
+3. **Frontend Polish, CloudWatch Sparklines & Trivy UI (`apps/web`)**:
+   - `apps/web/components/intelligence/IntelligenceView.tsx`: Aligned all `zinc-*` classes to AWS Cloud Navy/Amber (`#0B111B`, `#0F172A`, `#162032`, `#1E2D42`, `#FF9900`, `slate-*`).
+   - `apps/web/components/inspector/ResourceInspector.tsx`: Added inline SVG sparkline (`viewBox="0 0 240 48"`) with `#FF9900` stroke & gradient fill in the `Metrics` tab.
+   - `apps/web/lib/types.ts` & `apps/web/components/builder/BuilderView.tsx`: Added `trivy_report` card in Plan & OPA tab and added `aws_internet_gateway`, `aws_lb`, `aws_lambda_function`, `aws_iam_role` to the Builder palette.
+
+4. **Integrated Verification Results**:
+   - `go test ./packages/cloud-schema/... ./services/discovery-engine/... ./services/infrastructure-engine/... ./services/control-plane/...`: All packages passed (`cloud-schema`, `scanner`, `compiler`, `policy`, `api`, `auth`, `crypto`, `workflow`).
+   - `go build ./services/control-plane/cmd/server`: Exited with code `0`.
+   - `pnpm build` in `apps/web`: Compiled and type-checked (`exit 0`).
+
+### 2026-12-18 — `.gitignore` Verification & Update
+- Added `*.sarif` and `.trivy-cache/` to `.gitignore`. Verified `git status -s` contains only source, config, test, and documentation files.

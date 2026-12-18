@@ -18,19 +18,21 @@ import { useQuery } from '@tanstack/react-query';
 import { CloudOff, Loader2, Sparkles } from 'lucide-react';
 import { api } from '@/lib/api';
 import { layoutWithELK } from '@/lib/elkLayout';
+import { buildGroupedTopology } from '@/lib/groupedLayout';
 import { useExplorerStore } from '@/store/useExplorerStore';
 import { AwsResourceNode } from './AwsResourceNode';
+import { GroupZoneNode } from './GroupZoneNode';
 
-const nodeTypes = { awsResource: AwsResourceNode };
+const nodeTypes = { awsResource: AwsResourceNode, groupZone: GroupZoneNode };
 
 const EDGE_COLORS: Record<string, string> = {
-  CONTAINS: '#38bdf8',
-  SECURED_BY: '#22d3ee',
-  ASSUMES_ROLE: '#fb7185',
-  ROUTES_TO: '#a78bfa',
-  ATTACHED_TO: '#fbbf24',
-  EXPOSES: '#34d399',
-  CONNECTS_TO: '#94a3b8',
+  CONTAINS: '#38BDF8',
+  SECURED_BY: '#FB7185',
+  ASSUMES_ROLE: '#FF9900',
+  ROUTES_TO: '#A78BFA',
+  ATTACHED_TO: '#FBBF24',
+  EXPOSES: '#34D399',
+  CONNECTS_TO: '#94A3B8',
 };
 
 export function InfraCanvas() {
@@ -39,6 +41,7 @@ export function InfraCanvas() {
     activeRegion,
     serviceFilter,
     searchQuery,
+    groupedView,
     selectedResourceId,
     setSelectedResourceId,
     setConnectModalOpen,
@@ -78,6 +81,19 @@ export function InfraCanvas() {
   useEffect(() => {
     let cancelled = false;
 
+    if (groupedView) {
+      const res = buildGroupedTopology(
+        filtered.nodes,
+        filtered.edges,
+        selectedResourceId,
+        EDGE_COLORS
+      );
+      setNodes(res.nodes);
+      setEdges(res.edges);
+      setLayouting(false);
+      return;
+    }
+
     const rfNodes: Node[] = filtered.nodes.map((r) => ({
       id: r.id,
       type: 'awsResource',
@@ -87,7 +103,7 @@ export function InfraCanvas() {
     }));
 
     const rfEdges: Edge[] = filtered.edges.map((e) => {
-      const color = EDGE_COLORS[e.edge_type] || '#64748b';
+      const color = EDGE_COLORS[e.edge_type] || '#64748B';
       const highlighted =
         selectedResourceId &&
         (e.source_id === selectedResourceId || e.target_id === selectedResourceId);
@@ -99,11 +115,13 @@ export function InfraCanvas() {
         animated: Boolean(highlighted),
         style: {
           stroke: color,
-          strokeWidth: highlighted ? 2.5 : 1.5,
-          opacity: selectedResourceId && !highlighted ? 0.25 : 0.85,
+          strokeWidth: highlighted ? 2.4 : 1.4,
+          opacity: selectedResourceId && !highlighted ? 0.22 : 0.85,
         },
-        labelStyle: { fill: '#a1a1aa', fontSize: 11, fontWeight: 500 },
-        labelBgStyle: { fill: '#09090b', fillOpacity: 0.85 },
+        labelStyle: { fill: '#cbd5e1', fontSize: 11, fontWeight: 500 },
+        labelBgStyle: { fill: '#0B111B', fillOpacity: 0.9 },
+        labelBgPadding: [6, 3] as [number, number],
+        labelBgBorderRadius: 4,
         markerEnd: { type: MarkerType.ArrowClosed, color },
       };
     });
@@ -123,12 +141,12 @@ export function InfraCanvas() {
     return () => {
       cancelled = true;
     };
-  }, [filtered, selectedResourceId, setNodes, setEdges]);
+  }, [filtered, groupedView, selectedResourceId, setNodes, setEdges]);
 
   if (isLoading) {
     return (
-      <div className="flex h-full items-center justify-center bg-zinc-950 text-zinc-400">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-blue-500" />
+      <div className="flex h-full items-center justify-center bg-[#0B111B] text-slate-400">
+        <Loader2 className="mr-2 h-5 w-5 animate-spin text-[#FF9900]" />
         Loading infrastructure graph...
       </div>
     );
@@ -136,14 +154,14 @@ export function InfraCanvas() {
 
   if (isError) {
     return (
-      <div className="flex h-full flex-col items-center justify-center bg-zinc-950 p-6 text-center">
+      <div className="flex h-full flex-col items-center justify-center bg-[#0B111B] p-6 text-center">
         <CloudOff className="mb-3 h-10 w-10 text-rose-400" />
-        <h2 className="text-sm font-semibold text-zinc-200">
+        <h2 className="text-sm font-semibold text-slate-200">
           Cannot reach Control Plane API
         </h2>
-        <p className="mt-1 max-w-md text-xs text-zinc-400">
+        <p className="mt-1 max-w-md text-xs text-slate-400">
           {(error as Error).message}. Ensure the Go control-plane is running on{' '}
-          <code className="text-zinc-200">localhost:8080</code>.
+          <code className="text-slate-200">localhost:8080</code>.
         </p>
       </div>
     );
@@ -151,21 +169,21 @@ export function InfraCanvas() {
 
   if (filtered.nodes.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center bg-zinc-950 p-6 text-center">
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-blue-400">
+      <div className="flex h-full flex-col items-center justify-center bg-[#0B111B] p-6 text-center">
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl border border-[#24344D] bg-[#131C2B] text-[#FF9900]">
           <Sparkles className="h-6 w-6" />
         </div>
-        <h2 className="text-base font-semibold text-zinc-100">
+        <h2 className="text-base font-semibold text-slate-100">
           No AWS Resources Discovered Yet
         </h2>
-        <p className="mt-1.5 max-w-md text-xs text-zinc-400">
+        <p className="mt-1.5 max-w-md text-xs text-slate-400">
           Connect an AWS account via cross-account IAM Role + ExternalId and run a
           discovery sync to visualize your VPCs, EC2 instances, RDS databases, S3
           buckets, Lambda functions, and IAM relationships.
         </p>
         <button
           onClick={() => setConnectModalOpen(true)}
-          className="ui-press mt-4 rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500"
+          className="ui-press mt-4 rounded-md bg-[#FF9900] px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-[#FFB033]"
         >
           Connect AWS Account
         </button>
@@ -174,10 +192,10 @@ export function InfraCanvas() {
   }
 
   return (
-    <div className="relative h-full w-full bg-zinc-950">
+    <div className="relative h-full w-full bg-[#0B111B]">
       {layouting && (
-        <div className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-1 text-[11px] text-zinc-300">
-          <Loader2 className="h-3 w-3 animate-spin text-blue-400" />
+        <div className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-md border border-[#24344D] bg-[#131C2B]/90 px-2.5 py-1 text-[11px] text-slate-300">
+          <Loader2 className="h-3 w-3 animate-spin text-[#FF9900]" />
           Auto-layouting graph...
         </div>
       )}
@@ -187,18 +205,22 @@ export function InfraCanvas() {
         nodeTypes={nodeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        onNodeClick={(_, node) => setSelectedResourceId(node.id)}
+        onNodeClick={(_, node) => {
+          if (node.type === 'awsResource') {
+            setSelectedResourceId(node.id);
+          }
+        }}
         onPaneClick={() => setSelectedResourceId(null)}
         fitView
         minZoom={0.15}
         maxZoom={2}
       >
-        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#27272a" />
-        <Controls className="!border-zinc-800 !bg-zinc-900" />
+        <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#1E2D42" />
+        <Controls className="!border-[#24344D] !bg-[#131C2B]" />
         <MiniMap
-          className="!border-zinc-800 !bg-zinc-900"
-          nodeColor="#3f3f46"
-          maskColor="rgba(9, 9, 11, 0.75)"
+          className="!border-[#24344D] !bg-[#0F172A]"
+          nodeColor={(n) => (n.type === 'groupZone' ? '#1E2D42' : '#38BDF8')}
+          maskColor="rgba(11, 17, 27, 0.78)"
         />
       </ReactFlow>
     </div>

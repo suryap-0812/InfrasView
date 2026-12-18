@@ -57,11 +57,11 @@ export function ConnectAccountModal() {
 
   return (
     <div className="ui-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="ui-modal-panel w-full max-w-lg rounded-xl border border-zinc-800 bg-zinc-950 p-5 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+      <div className="ui-modal-panel w-full max-w-lg rounded-xl border border-[#24344D] bg-[#0F172A] p-5 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#1E2D42] pb-3">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-blue-400" />
-            <h2 className="text-sm font-semibold text-zinc-100">
+            <ShieldCheck className="h-5 w-5 text-[#FF9900]" />
+            <h2 className="text-sm font-semibold text-slate-100">
               Connect AWS Account (STS Cross-Account)
             </h2>
           </div>
@@ -160,7 +160,7 @@ export function ConnectAccountModal() {
           <button
             disabled={connectMutation.isPending || !alias || !readRoleArn || !externalId}
             onClick={() => connectMutation.mutate()}
-            className="ui-press flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-4 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
+            className="ui-press flex h-8 items-center gap-1.5 rounded-md bg-[#FF9900] px-4 text-xs font-semibold text-slate-950 hover:bg-[#FFB033] disabled:opacity-50"
           >
             {connectMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Validate & Connect

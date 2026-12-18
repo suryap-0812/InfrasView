@@ -1,146 +1,115 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-
-  /* Emil Kowalski design-engineering easing curves */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --aws-bg: #0b111b;
+  --aws-surface: #0f172a;
+  --aws-card: #162032;
+  --aws-border: #1e2d42;
+  --aws-amber: #ff9900;
+  --aws-sky: #38bdf8;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
-
-/* Tactile press feedback for interactive controls */
-.ui-press {
-  transition-property: transform, background-color, border-color, color, opacity;
-  transition-duration: 160ms;
-  transition-timing-function: var(--ease-out);
-}
-
-.ui-press:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-/* Hover lift/highlight gated to fine pointer devices */
-@media (hover: hover) and (pointer: fine) {
-  .ui-hover-surface {
-    transition-property: transform, background-color, border-color, box-shadow;
-    transition-duration: 180ms;
-    transition-timing-function: var(--ease-out);
-  }
-
-  .ui-hover-surface:hover {
-    border-color: rgb(82 82 91);
-  }
-}
-
-/* Smooth modal/dialog entrance (never scale(0)) */
-.ui-modal-backdrop {
-  opacity: 1;
-  transition: opacity 200ms var(--ease-out);
-}
-
-@starting-style {
-  .ui-modal-backdrop {
-    opacity: 0;
-  }
-}
-
-.ui-modal-panel {
-  opacity: 1;
-  transform: scale(1) translateY(0);
-  transform-origin: center;
-  transition:
-    opacity 220ms var(--ease-out),
-    transform 220ms var(--ease-out);
-}
-
-@starting-style {
-  .ui-modal-panel {
-    opacity: 0;
-    transform: scale(0.96) translateY(6px);
-  }
-}
-
-/* Smooth right-side drawer entrance */
-.ui-drawer-right {
-  opacity: 1;
-  transform: translateX(0);
-  transition:
-    opacity 240ms var(--ease-drawer),
-    transform 280ms var(--ease-drawer);
-}
-
-@starting-style {
-  .ui-drawer-right {
-    opacity: 0;
-    transform: translateX(16px);
-  }
-}
-
-/* Subtle content enter (e.g. cards, findings, chat turns) */
-.ui-enter {
-  opacity: 1;
-  transform: translateY(0);
-  transition:
-    opacity 200ms var(--ease-out),
-    transform 200ms var(--ease-out);
-}
-
-@starting-style {
-  .ui-enter {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-/* Respect reduced motion: keep opacity fades, remove transform motion */
-@media (prefers-reduced-motion: reduce) {
-  .ui-press,
-  .ui-hover-surface,
-  .ui-modal-panel,
-  .ui-drawer-right,
-  .ui-enter {
-    transition-property: opacity, background-color, border-color, color;
-    transition-duration: 150ms;
+@layer utilities {
+  .ui-press {
+    transition:
+      transform 150ms var(--ease-out),
+      background-color 160ms ease,
+      border-color 160ms ease,
+      color 160ms ease,
+      opacity 160ms ease;
   }
 
   .ui-press:active:not(:disabled) {
-    transform: none;
+    transform: scale(0.97);
   }
 
-  @starting-style {
-    .ui-modal-panel,
-    .ui-drawer-right,
-    .ui-enter {
-      transform: none;
+  .ui-hover-surface {
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease,
+      transform 160ms var(--ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .ui-hover-surface:hover {
+      background-color: #1b283e;
+      border-color: #2f4361;
+    }
+  }
+
+  .ui-modal-backdrop {
+    opacity: 1;
+    transition: opacity 200ms var(--ease-out);
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
+  .ui-modal-panel {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    transition:
+      opacity 220ms var(--ease-out),
+      transform 220ms var(--ease-out);
+    @starting-style {
+      opacity: 0;
+      transform: scale(0.96) translateY(4px);
+    }
+  }
+
+  .ui-drawer-right {
+    opacity: 1;
+    transform: translateX(0);
+    transition:
+      opacity 240ms var(--ease-drawer),
+      transform 240ms var(--ease-drawer);
+    @starting-style {
+      opacity: 0;
+      transform: translateX(16px);
+    }
+  }
+
+  .ui-enter {
+    opacity: 1;
+    transform: translateY(0);
+    transition:
+      opacity 200ms var(--ease-out),
+      transform 200ms var(--ease-out);
+    @starting-style {
+      opacity: 0;
+      transform: translateY(6px);
     }
   }
 }
 
-/* Override React Flow default transition: all on controls */
+/* Override React Flow control button styling to match AWS Cloud Navy */
 .react-flow__controls-button {
-  transition-property: background-color, border-color, color;
-  transition-duration: 150ms;
-  transition-timing-function: var(--ease-out);
+  background-color: #131c2b !important;
+  border-bottom: 1px solid #1e2d42 !important;
+  color: #cbd5e1 !important;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease !important;
+}
+
+.react-flow__controls-button:hover {
+  background-color: #1b283e !important;
+  color: #ffffff !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-press,
+  .ui-hover-surface,
+  .ui-modal-backdrop,
+  .ui-modal-panel,
+  .ui-drawer-right,
+  .ui-enter {
+    transition-duration: 0.01ms !important;
+    transform: none !important;
+  }
 }

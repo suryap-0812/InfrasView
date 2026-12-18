@@ -9,8 +9,10 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
+	"github.com/infraview/cloud-platform/services/control-plane/internal/auth"
 	"github.com/infraview/cloud-platform/services/control-plane/internal/crypto"
 	"github.com/infraview/cloud-platform/services/control-plane/internal/store"
+	"github.com/infraview/cloud-platform/services/control-plane/internal/workflow"
 	"github.com/infraview/cloud-platform/services/control-plane/internal/ws"
 	"github.com/infraview/cloud-platform/services/discovery-engine/pkg/discovery"
 	"github.com/infraview/cloud-platform/services/infrastructure-engine/pkg/infra"
@@ -21,12 +23,19 @@ type Server struct {
 	discovery         *discovery.Service
 	infra             *infra.Engine
 	hub               *ws.Hub
+	wf                *workflow.Client
 	httpRequestsTotal uint64
 	driftChecksTotal  uint64
 }
 
 func NewRouter(st *store.Store, disc *discovery.Service, inf *infra.Engine, hub *ws.Hub) http.Handler {
-	s := &Server{store: st, discovery: disc, infra: inf, hub: hub}
+	s := &Server{
+		store:     st,
+		discovery: disc,
+		infra:     inf,
+		hub:       hub,
+		wf:        workflow.NewClientFromEnv(),
+	}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -47,34 +56,50 @@ func NewRouter(st *store.Store, disc *discovery.Service, inf *infra.Engine, hub 
 	r.Get("/metrics", s.handleMetrics)
 
 	r.Route("/api/v1", func(r chi.Router) {
-		r.Post("/accounts/external-id", s.handleGenerateExternalID)
-		r.Post("/accounts", s.handleConnectAccount)
-		r.Get("/accounts", s.handleListAccounts)
-		r.Patch("/accounts/{id}", s.handleUpdateAccount)
-		r.Delete("/accounts/{id}", s.handleDeleteAccount)
-		r.Post("/accounts/{id}/sync", s.handleSyncAccount)
-		r.Get("/accounts/{id}/cost", s.handleGetAccountCost)
+		r.Use(auth.AuthenticateMiddleware())
 
-		r.Get("/resources", s.handleListResources)
-		r.Get("/resources/{id}", s.handleGetResource)
-		r.Get("/resources/{id}/metrics", s.handleGetResourceMetrics)
-		r.Get("/resources/{id}/history", s.handleGetResourceHistory)
-		r.Get("/graph", s.handleGetGraph)
-		r.Get("/audit-logs", s.handleListAuditLogs)
-		r.Get("/intelligence/findings", s.handleGetIntelligenceFindings)
+		// Viewer+ endpoints (all GET endpoints + read-only AI chat)
+		r.Group(func(r chi.Router) {
+			r.Use(auth.RequireRole(auth.RoleViewer))
 
-		r.Get("/stacks", s.handleListStacks)
-		r.Post("/stacks", s.handleSaveStack)
-		r.Post("/stacks/compile", s.handleCompileSpec)
-		r.Post("/stacks/{id}/plan", s.handlePlanStack)
-		r.Post("/stacks/{id}/drift", s.handleCheckStackDrift)
-		r.Get("/stacks/{id}/deployments", s.handleListDeployments)
-		r.Post("/deployments/{id}/approve", s.handleApproveDeployment)
-		r.Post("/deployments/{id}/reject", s.handleRejectDeployment)
+			r.Get("/accounts", s.handleListAccounts)
+			r.Get("/accounts/{id}/cost", s.handleGetAccountCost)
+			r.Get("/resources", s.handleListResources)
+			r.Get("/resources/{id}", s.handleGetResource)
+			r.Get("/resources/{id}/metrics", s.handleGetResourceMetrics)
+			r.Get("/resources/{id}/history", s.handleGetResourceHistory)
+			r.Get("/graph", s.handleGetGraph)
+			r.Get("/audit-logs", s.handleListAuditLogs)
+			r.Get("/intelligence/findings", s.handleGetIntelligenceFindings)
+			r.Get("/stacks", s.handleListStacks)
+			r.Get("/stacks/{id}/deployments", s.handleListDeployments)
+			r.Post("/ai/chat", s.handleAIChat)
+			r.Get("/ws", s.hub.HandleWS)
+		})
 
-		r.Post("/ai/chat", s.handleAIChat)
+		// Operator+ endpoints (account connect/sync, stack mutations, compile/plan/drift)
+		r.Group(func(r chi.Router) {
+			r.Use(auth.RequireRole(auth.RoleOperator))
 
-		r.Get("/ws", s.hub.HandleWS)
+			r.Post("/accounts/external-id", s.handleGenerateExternalID)
+			r.Post("/accounts", s.handleConnectAccount)
+			r.Patch("/accounts/{id}", s.handleUpdateAccount)
+			r.Post("/accounts/{id}/sync", s.handleSyncAccount)
+
+			r.Post("/stacks", s.handleSaveStack)
+			r.Post("/stacks/compile", s.handleCompileSpec)
+			r.Post("/stacks/{id}/plan", s.handlePlanStack)
+			r.Post("/stacks/{id}/drift", s.handleCheckStackDrift)
+		})
+
+		// Approver-only endpoints (approve/reject deployments, delete account)
+		r.Group(func(r chi.Router) {
+			r.Use(auth.RequireRole(auth.RoleApprover))
+
+			r.Delete("/accounts/{id}", s.handleDeleteAccount)
+			r.Post("/deployments/{id}/approve", s.handleApproveDeployment)
+			r.Post("/deployments/{id}/reject", s.handleRejectDeployment)
+		})
 	})
 
 	return r
@@ -139,13 +164,15 @@ func (s *Server) handleConnectAccount(w http.ResponseWriter, r *http.Request) {
 		corrID = uuid.NewString()
 	}
 
+	actorID := auth.ActorIDFromContext(r.Context())
+
 	// Real STS AssumeRole + GetCallerIdentity validation
 	ident, err := s.discovery.ValidateRole(r.Context(), req.ReadRoleARN, req.ExternalID, req.EnabledRegions[0])
 	if err != nil {
 		_ = s.store.WriteAuditLog(context.Background(), store.AuditLogEntry{
 			CorrelationID: corrID,
 			ActorType:     "user",
-			ActorID:       "local-admin",
+			ActorID:       actorID,
 			Action:        "aws_account.connect",
 			TargetType:    "aws_role",
 			TargetID:      req.ReadRoleARN,
@@ -179,7 +206,7 @@ func (s *Server) handleConnectAccount(w http.ResponseWriter, r *http.Request) {
 	_ = s.store.WriteAuditLog(r.Context(), store.AuditLogEntry{
 		CorrelationID: corrID,
 		ActorType:     "user",
-		ActorID:       "local-admin",
+		ActorID:       actorID,
 		Action:        "aws_account.connect",
 		TargetType:    "aws_account",
 		TargetID:      acc.ID,
@@ -229,7 +256,7 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	_ = s.store.WriteAuditLog(r.Context(), store.AuditLogEntry{
 		CorrelationID: middleware.GetReqID(r.Context()),
 		ActorType:     "user",
-		ActorID:       "local-admin",
+		ActorID:       auth.ActorIDFromContext(r.Context()),
 		Action:        "aws_account.disconnect",
 		TargetType:    "aws_account",
 		TargetID:      id,
@@ -252,6 +279,8 @@ func (s *Server) handleSyncAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	wfRes := s.wf.DispatchDiscoverySync(r.Context(), acc.ID)
+
 	result, err := s.discovery.DiscoverAccount(r.Context(), acc.AWSAccountID, acc.ReadRoleARN, extID, acc.EnabledRegions)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "discovery failed: "+err.Error())
@@ -267,12 +296,12 @@ func (s *Server) handleSyncAccount(w http.ResponseWriter, r *http.Request) {
 	_ = s.store.WriteAuditLog(r.Context(), store.AuditLogEntry{
 		CorrelationID: middleware.GetReqID(r.Context()),
 		ActorType:     "user",
-		ActorID:       "local-admin",
+		ActorID:       auth.ActorIDFromContext(r.Context()),
 		Action:        "aws_account.sync",
 		TargetType:    "aws_account",
 		TargetID:      acc.ID,
 		Decision:      "allowed",
-		Details:       map[string]any{"stats": stats, "warnings": result.Warnings},
+		Details:       map[string]any{"stats": stats, "warnings": result.Warnings, "workflow_id": wfRes.WorkflowID},
 	})
 	s.hub.Broadcast("discovery.updated", map[string]any{"account_id": acc.ID, "stats": stats})
 
@@ -281,6 +310,7 @@ func (s *Server) handleSyncAccount(w http.ResponseWriter, r *http.Request) {
 		"stats":      stats,
 		"warnings":   result.Warnings,
 		"synced_at":  result.SyncedAt,
+		"workflow":   wfRes,
 	})
 }
 

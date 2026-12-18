@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 
@@ -22,7 +23,9 @@ func CompileHCL(spec *cloudschema.InfraSpec) (string, error) {
 	// Index edges by source node for dependency wiring
 	vpcOf := map[string]string{}
 	subnetOf := map[string]string{}
+	subnetsOf := map[string][]string{}
 	sgsOf := map[string][]string{}
+	iamRoleOf := map[string]string{}
 
 	for _, e := range spec.Edges {
 		target, ok := nodeByID[e.To]
@@ -34,8 +37,11 @@ func CompileHCL(spec *cloudschema.InfraSpec) (string, error) {
 			vpcOf[e.From] = target.ID
 		case "aws_subnet":
 			subnetOf[e.From] = target.ID
+			subnetsOf[e.From] = append(subnetsOf[e.From], target.ID)
 		case "aws_security_group":
 			sgsOf[e.From] = append(sgsOf[e.From], target.ID)
+		case "aws_iam_role":
+			iamRoleOf[e.From] = target.ID
 		}
 	}
 
@@ -48,6 +54,13 @@ func CompileHCL(spec *cloudschema.InfraSpec) (string, error) {
 	sb.WriteString("      version = \"~> 5.0\"\n")
 	sb.WriteString("    }\n")
 	sb.WriteString("  }\n")
+	if backendBucket := resolveBackendBucket(spec); backendBucket != "" {
+		sb.WriteString("  backend \"s3\" {\n")
+		sb.WriteString(fmt.Sprintf("    bucket = %q\n", backendBucket))
+		sb.WriteString(fmt.Sprintf("    key    = %q\n", fmt.Sprintf("%s/terraform.tfstate", spec.Name)))
+		sb.WriteString(fmt.Sprintf("    region = %q\n", spec.Region))
+		sb.WriteString("  }\n")
+	}
 	sb.WriteString("}\n\n")
 
 	sb.WriteString(fmt.Sprintf("provider \"aws\" {\n  region = %q\n}\n\n", spec.Region))
@@ -137,6 +150,73 @@ func CompileHCL(spec *cloudschema.InfraSpec) (string, error) {
 				}
 				sb.WriteString(fmt.Sprintf("  vpc_security_group_ids = [%s]\n", strings.Join(refs, ", ")))
 			}
+
+		case "aws_internet_gateway":
+			if v, ok := vpcOf[n.ID]; ok {
+				sb.WriteString(fmt.Sprintf("  vpc_id = aws_vpc.%s.id\n", v))
+			} else if v := strCfg(n.Config, "vpc_id", ""); v != "" {
+				sb.WriteString(fmt.Sprintf("  vpc_id = %q\n", v))
+			}
+			sb.WriteString(fmt.Sprintf("  tags = {\n    Name = %q\n    ManagedBy = \"InfraView\"\n  }\n", labelOrID(n)))
+
+		case "aws_lb":
+			sb.WriteString(fmt.Sprintf("  name               = %q\n", strCfg(n.Config, "name", strings.ReplaceAll(n.ID, "_", "-"))))
+			sb.WriteString(fmt.Sprintf("  internal           = %t\n", boolCfg(n.Config, "internal", false)))
+			sb.WriteString(fmt.Sprintf("  load_balancer_type = %q\n", strCfg(n.Config, "load_balancer_type", "application")))
+			if sgs := sgsOf[n.ID]; len(sgs) > 0 {
+				sb.WriteString(fmt.Sprintf("  security_groups    = [%s]\n", formatResourceRefs("aws_security_group", sgs)))
+			}
+			if subs := subnetsOf[n.ID]; len(subs) > 0 {
+				sb.WriteString(fmt.Sprintf("  subnets            = [%s]\n", formatResourceRefs("aws_subnet", subs)))
+			}
+			sb.WriteString(fmt.Sprintf("  tags = {\n    Name = %q\n    ManagedBy = \"InfraView\"\n  }\n", labelOrID(n)))
+
+		case "aws_iam_role":
+			sb.WriteString(fmt.Sprintf("  name = %q\n", strCfg(n.Config, "name", strings.ReplaceAll(n.ID, "_", "-"))))
+			if policy := strCfg(n.Config, "assume_role_policy", ""); policy != "" {
+				sb.WriteString(fmt.Sprintf("  assume_role_policy = %q\n", policy))
+			} else {
+				principal := strCfg(n.Config, "service_principal", "lambda.amazonaws.com")
+				sb.WriteString("  assume_role_policy = jsonencode({\n")
+				sb.WriteString("    Version = \"2012-10-17\"\n")
+				sb.WriteString("    Statement = [{\n")
+				sb.WriteString("      Action    = \"sts:AssumeRole\"\n")
+				sb.WriteString("      Effect    = \"Allow\"\n")
+				sb.WriteString(fmt.Sprintf("      Principal = { Service = %q }\n", principal))
+				sb.WriteString("    }]\n")
+				sb.WriteString("  })\n")
+			}
+			sb.WriteString(fmt.Sprintf("  tags = {\n    Name = %q\n    ManagedBy = \"InfraView\"\n  }\n", labelOrID(n)))
+
+		case "aws_lambda_function":
+			sb.WriteString(fmt.Sprintf("  function_name = %q\n", strCfg(n.Config, "function_name", strings.ReplaceAll(n.ID, "_", "-"))))
+			sb.WriteString(fmt.Sprintf("  runtime       = %q\n", strCfg(n.Config, "runtime", "nodejs20.x")))
+			sb.WriteString(fmt.Sprintf("  handler       = %q\n", strCfg(n.Config, "handler", "index.handler")))
+			sb.WriteString(fmt.Sprintf("  filename      = %q\n", strCfg(n.Config, "filename", "lambda.zip")))
+			if roleID, ok := iamRoleOf[n.ID]; ok {
+				sb.WriteString(fmt.Sprintf("  role          = aws_iam_role.%s.arn\n", roleID))
+			} else if roleARN := strCfg(n.Config, "role", ""); roleARN != "" {
+				sb.WriteString(fmt.Sprintf("  role          = %q\n", roleARN))
+			} else {
+				acct := spec.AccountID
+				if acct == "" {
+					acct = "123456789012"
+				}
+				sb.WriteString(fmt.Sprintf("  role          = %q\n", fmt.Sprintf("arn:aws:iam::%s:role/lambda-exec", acct)))
+			}
+			subs := subnetsOf[n.ID]
+			sgs := sgsOf[n.ID]
+			if len(subs) > 0 || len(sgs) > 0 {
+				sb.WriteString("  vpc_config {\n")
+				if len(subs) > 0 {
+					sb.WriteString(fmt.Sprintf("    subnet_ids         = [%s]\n", formatResourceRefs("aws_subnet", subs)))
+				}
+				if len(sgs) > 0 {
+					sb.WriteString(fmt.Sprintf("    security_group_ids = [%s]\n", formatResourceRefs("aws_security_group", sgs)))
+				}
+				sb.WriteString("  }\n")
+			}
+			sb.WriteString(fmt.Sprintf("  tags = {\n    Name = %q\n    ManagedBy = \"InfraView\"\n  }\n", labelOrID(n)))
 		}
 
 		sb.WriteString("}\n\n")
@@ -173,6 +253,24 @@ func SynthesizePlanInput(spec *cloudschema.InfraSpec) map[string]any {
 		})
 	}
 	return map[string]any{"resource_changes": changes}
+}
+
+func resolveBackendBucket(spec *cloudschema.InfraSpec) string {
+	if spec.BackendBucket != "" {
+		return spec.BackendBucket
+	}
+	return os.Getenv("S3_BUCKET_STATE")
+}
+
+func formatResourceRefs(resourceType string, ids []string) string {
+	sorted := make([]string, len(ids))
+	copy(sorted, ids)
+	sort.Strings(sorted)
+	refs := make([]string, len(sorted))
+	for i, id := range sorted {
+		refs[i] = fmt.Sprintf("%s.%s.id", resourceType, id)
+	}
+	return strings.Join(refs, ", ")
 }
 
 func labelOrID(n cloudschema.SpecNode) string {

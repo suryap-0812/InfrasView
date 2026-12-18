@@ -9,6 +9,7 @@ interface ExplorerState {
   activeRegion: string;
   serviceFilter: string;
   searchQuery: string;
+  groupedView: boolean;
   selectedResourceId: string | null;
   connectModalOpen: boolean;
   aiDrawerOpen: boolean;
@@ -21,6 +22,7 @@ interface ExplorerState {
   setActiveRegion: (region: string) => void;
   setServiceFilter: (service: string) => void;
   setSearchQuery: (q: string) => void;
+  setGroupedView: (grouped: boolean) => void;
   setSelectedResourceId: (id: string | null) => void;
   setConnectModalOpen: (open: boolean) => void;
   setAiDrawerOpen: (open: boolean) => void;
@@ -36,6 +38,7 @@ export const useExplorerStore = create<ExplorerState>((set) => ({
   activeRegion: '',
   serviceFilter: 'all',
   searchQuery: '',
+  groupedView: true,
   selectedResourceId: null,
   connectModalOpen: false,
   aiDrawerOpen: false,
@@ -48,6 +51,7 @@ export const useExplorerStore = create<ExplorerState>((set) => ({
   setActiveRegion: (activeRegion) => set({ activeRegion }),
   setServiceFilter: (serviceFilter) => set({ serviceFilter }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
+  setGroupedView: (groupedView) => set({ groupedView }),
   setSelectedResourceId: (selectedResourceId) =>
     set((state) => ({
       selectedResourceId,

@@ -9,23 +9,28 @@ var validNodeID = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_]*$`)
 
 // SupportedBuilderTypes lists AWS resource types supported by the Visual Builder & HCL compiler.
 var SupportedBuilderTypes = map[string]bool{
-	"aws_vpc":            true,
-	"aws_subnet":         true,
-	"aws_security_group": true,
-	"aws_instance":       true,
-	"aws_s3_bucket":      true,
-	"aws_db_instance":    true,
+	"aws_vpc":              true,
+	"aws_subnet":           true,
+	"aws_security_group":   true,
+	"aws_instance":         true,
+	"aws_s3_bucket":        true,
+	"aws_db_instance":      true,
+	"aws_internet_gateway": true,
+	"aws_lb":               true,
+	"aws_lambda_function":  true,
+	"aws_iam_role":         true,
 }
 
 // InfraSpec is the intermediate representation between the Visual Builder / AI Planner and OpenTofu.
 type InfraSpec struct {
-	SpecVersion string     `json:"spec_version"`
-	StackID     string     `json:"stack_id,omitempty"`
-	Name        string     `json:"name"`
-	AccountID   string     `json:"account_id"`
-	Region      string     `json:"region"`
-	Nodes       []SpecNode `json:"nodes"`
-	Edges       []SpecEdge `json:"edges"`
+	SpecVersion   string     `json:"spec_version"`
+	StackID       string     `json:"stack_id,omitempty"`
+	Name          string     `json:"name"`
+	AccountID     string     `json:"account_id"`
+	Region        string     `json:"region"`
+	BackendBucket string     `json:"backend_bucket,omitempty"`
+	Nodes         []SpecNode `json:"nodes"`
+	Edges         []SpecEdge `json:"edges"`
 }
 
 type SpecNode struct {

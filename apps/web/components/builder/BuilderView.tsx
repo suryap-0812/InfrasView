@@ -25,18 +25,24 @@ import {
   Code2,
   Cpu,
   Database,
+  Globe,
   HardDrive,
+  KeyRound,
+  Layers,
   Loader2,
   Network,
   Play,
   Plus,
   Shield,
   ShieldAlert,
+  ShieldCheck,
   Sliders,
   Trash2,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { getServiceVisual } from '@/components/icons/AwsServiceIcons';
 import type { BuilderResourceType, DeploymentRecord, InfraSpec } from '@/lib/types';
 import { useExplorerStore } from '@/store/useExplorerStore';
 
@@ -64,6 +70,13 @@ const PALETTE: PaletteItem[] = [
     accent: 'border-l-blue-500 text-blue-400',
   },
   {
+    type: 'aws_internet_gateway',
+    label: 'Internet Gateway',
+    defaultConfig: { name: 'main-igw' },
+    Icon: Globe,
+    accent: 'border-l-sky-400 text-sky-300',
+  },
+  {
     type: 'aws_security_group',
     label: 'Security Group',
     defaultConfig: { name: 'app-sg', ingress_port: 443, ingress_cidr: '10.0.0.0/16' },
@@ -71,11 +84,30 @@ const PALETTE: PaletteItem[] = [
     accent: 'border-l-cyan-500 text-cyan-400',
   },
   {
+    type: 'aws_lb',
+    label: 'Application LB',
+    defaultConfig: { name: 'app-alb', internal: false, load_balancer_type: 'application' },
+    Icon: Layers,
+    accent: 'border-l-purple-500 text-purple-400',
+  },
+  {
     type: 'aws_instance',
     label: 'EC2 Instance',
     defaultConfig: { instance_type: 't3.micro', ami: 'ami-0c55b159cbfafe1f0' },
     Icon: Cpu,
     accent: 'border-l-amber-500 text-amber-400',
+  },
+  {
+    type: 'aws_lambda_function',
+    label: 'Lambda Function',
+    defaultConfig: {
+      function_name: 'api-handler',
+      runtime: 'python3.12',
+      handler: 'index.handler',
+      memory_size: 256,
+    },
+    Icon: Zap,
+    accent: 'border-l-orange-500 text-orange-400',
   },
   {
     type: 'aws_s3_bucket',
@@ -97,6 +129,13 @@ const PALETTE: PaletteItem[] = [
     Icon: Database,
     accent: 'border-l-indigo-500 text-indigo-400',
   },
+  {
+    type: 'aws_iam_role',
+    label: 'IAM Role',
+    defaultConfig: { name: 'app-execution-role', service_principal: 'lambda.amazonaws.com' },
+    Icon: KeyRound,
+    accent: 'border-l-rose-500 text-rose-400',
+  },
 ];
 
 interface BuilderNodeData extends Record<string, unknown> {
@@ -107,31 +146,42 @@ interface BuilderNodeData extends Record<string, unknown> {
 
 function BuilderNode({ data, selected }: NodeProps) {
   const d = data as BuilderNodeData;
-  const item = PALETTE.find((p) => p.type === d.resourceType) || PALETTE[0];
-  const Icon = item.Icon;
+  const svc = d.resourceType.replace('aws_', '').split('_')[0];
+  const visual = getServiceVisual(
+    svc === 'db'
+      ? 'rds'
+      : svc === 'security' || svc === 'internet'
+        ? 'vpc'
+        : svc === 'lb'
+          ? 'elb'
+          : svc,
+    d.resourceType
+  );
 
   return (
     <div
-      className={`group w-[224px] rounded-lg border border-l-4 bg-zinc-900/95 px-3 py-2.5 shadow-lg transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] ${
-        item.accent.split(' ')[0]
-      } ${selected ? 'border-blue-500 ring-2 ring-blue-500/30' : 'border-zinc-800 hover:border-zinc-700'}`}
+      className={`group w-[232px] rounded-lg border border-l-[3px] bg-[#162032] px-3 py-2.5 shadow-lg transition-[border-color,box-shadow,background-color] duration-150 ${
+        visual.borderLeft
+      } ${selected ? 'border-[#FF9900] bg-[#1A273D] ring-2 ring-[#FF9900]/30' : 'border-[#24344D] hover:border-[#364E73]'}`}
     >
       <Handle
         type="target"
         position={Position.Left}
-        className="!h-1.5 !w-1.5 !border-zinc-900 !bg-zinc-500/70 !opacity-60 transition-opacity duration-150 group-hover:!opacity-100"
+        className="!h-2 !w-2 !border-[#0F172A] !bg-sky-400 !opacity-40 transition-opacity duration-150 group-hover:!opacity-100"
       />
-      <div className="flex items-center gap-2">
-        <Icon className={`h-4 w-4 shrink-0 ${item.accent.split(' ')[1]}`} />
+      <div className="flex items-center gap-2.5">
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#24344D] bg-[#0F172A]">
+          {visual.icon({ className: 'h-4 w-4' })}
+        </div>
         <div className="min-w-0">
-          <div className="truncate text-xs font-semibold text-zinc-100">{d.label}</div>
-          <div className="truncate font-mono text-[11px] text-zinc-400">{d.resourceType}</div>
+          <div className="truncate text-xs font-semibold text-slate-100">{d.label}</div>
+          <div className="truncate font-mono text-[11px] text-slate-400">{d.resourceType}</div>
         </div>
       </div>
       <Handle
         type="source"
         position={Position.Right}
-        className="!h-1.5 !w-1.5 !border-zinc-900 !bg-zinc-500/70 !opacity-60 transition-opacity duration-150 group-hover:!opacity-100"
+        className="!h-2 !w-2 !border-[#0F172A] !bg-sky-400 !opacity-40 transition-opacity duration-150 group-hover:!opacity-100"
       />
     </div>
   );
@@ -363,15 +413,15 @@ export function BuilderView() {
   };
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-zinc-950">
+    <div className="flex h-full w-full overflow-hidden bg-[#0B111B]">
       {/* Left Component Palette */}
-      <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 p-3">
+      <aside className="flex w-60 shrink-0 flex-col border-r border-[#1E2D42] bg-[#0F172A] p-3">
         <div className="mb-3">
-          <label className="mb-1 block text-[11px] font-medium text-zinc-400">Stack Name</label>
+          <label className="mb-1 block text-[11px] font-medium text-slate-400">Stack Name</label>
           <input
             value={stackName}
             onChange={(e) => setStackName(e.target.value)}
-            className="h-8 w-full rounded-md border border-zinc-800 bg-zinc-900 px-2.5 font-mono text-xs text-zinc-100 outline-none focus:border-blue-500"
+            className="h-8 w-full rounded-md border border-[#24344D] bg-[#131C2B] px-2.5 font-mono text-xs text-slate-100 outline-none focus:border-[#FF9900]"
           />
         </div>
         <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
@@ -407,7 +457,7 @@ export function BuilderView() {
           <button
             onClick={() => planMutation.mutate()}
             disabled={planMutation.isPending}
-            className="ui-press flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-blue-600 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
+            className="ui-press flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-[#FF9900] text-xs font-semibold text-slate-950 hover:bg-[#FFB033] disabled:opacity-50"
           >
             {planMutation.isPending ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -440,8 +490,8 @@ export function BuilderView() {
       </div>
 
       {/* Right Properties / HCL / Deploy Drawer */}
-      <aside className="flex w-[420px] shrink-0 flex-col border-l border-zinc-800 bg-zinc-950">
-        <div className="flex border-b border-zinc-800">
+      <aside className="flex w-[420px] shrink-0 flex-col border-l border-[#1E2D42] bg-[#0F172A]">
+        <div className="flex border-b border-[#1E2D42]">
           {[
             { id: 'props', label: 'Properties', Icon: Sliders },
             { id: 'hcl', label: 'HCL (Monaco)', Icon: Code2 },
@@ -633,6 +683,66 @@ export function BuilderView() {
                       </ul>
                     )}
                   </div>
+
+                  {/* Trivy Security Scan */}
+                  {deployment.trivy_report && (
+                    <div
+                      className={`rounded-lg border p-3 ${
+                        deployment.trivy_report.passed
+                          ? 'border-emerald-800/60 bg-emerald-950/30'
+                          : 'border-amber-700/60 bg-amber-950/30'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 font-semibold">
+                          {deployment.trivy_report.passed ? (
+                            <>
+                              <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                              <span className="text-emerald-300">Trivy Security Scan Passed</span>
+                            </>
+                          ) : (
+                            <>
+                              <ShieldAlert className="h-4 w-4 text-amber-400" />
+                              <span className="text-amber-300">
+                                Trivy Security Scan (
+                                {deployment.trivy_report.findings_count ??
+                                  deployment.trivy_report.findings?.length ??
+                                  0}{' '}
+                                findings)
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        {deployment.trivy_report.engine && (
+                          <span className="rounded bg-[#0F172A] px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                            {deployment.trivy_report.engine}
+                          </span>
+                        )}
+                      </div>
+
+                      {(deployment.trivy_report.findings || []).length > 0 && (
+                        <ul className="mt-2 space-y-1.5">
+                          {deployment.trivy_report.findings!.map((f, i) => (
+                            <li
+                              key={`${f.id}-${i}`}
+                              className="rounded border border-[#1E2D42] bg-[#0F172A]/80 p-2 text-[11px]"
+                            >
+                              <div className="flex items-center gap-1.5">
+                                <span className="rounded border border-amber-700/60 bg-amber-950/50 px-1 py-0.5 font-mono text-[9px] font-semibold uppercase text-amber-300">
+                                  {f.severity}
+                                </span>
+                                <span className="font-mono text-[10px] text-slate-400">{f.id}</span>
+                              </div>
+                              <div className="mt-1 font-medium text-slate-200">{f.title}</div>
+                              {f.resolution && (
+                                <div className="mt-0.5 text-slate-400">Fix: {f.resolution}</div>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
 
                   {/* Plan output */}
                   {deployment.plan_summary?.output && (

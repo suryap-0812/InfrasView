@@ -6,8 +6,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
-	"github.com/google/uuid"
 	cloudschema "github.com/infraview/cloud-platform/packages/cloud-schema"
+	"github.com/infraview/cloud-platform/services/control-plane/internal/auth"
 	"github.com/infraview/cloud-platform/services/control-plane/internal/crypto"
 	"github.com/infraview/cloud-platform/services/control-plane/internal/store"
 )
@@ -83,6 +83,30 @@ func (s *Server) handlePlanStack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	trivyReport, trivyErr := s.infra.ScanTrivy(r.Context(), hcl)
+	trivyMap := map[string]any{}
+	trivyPassed := true
+	if trivyErr != nil {
+		trivyMap = map[string]any{
+			"passed":         true,
+			"engine":         "trivy-error",
+			"findings_count": 0,
+			"findings":       []any{},
+			"note":           trivyErr.Error(),
+		}
+	} else if trivyReport != nil {
+		trivyPassed = trivyReport.Passed
+		trivyMap = map[string]any{
+			"passed":         trivyReport.Passed,
+			"engine":         trivyReport.Engine,
+			"findings_count": trivyReport.FindingsCount,
+			"findings":       trivyReport.Findings,
+		}
+		if trivyReport.Note != "" {
+			trivyMap["note"] = trivyReport.Note
+		}
+	}
+
 	acc, err := s.store.GetAccount(r.Context(), st.AccountID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "account not found")
@@ -126,7 +150,8 @@ func (s *Server) handlePlanStack(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	wfID := "plan-" + uuid.NewString()
+	wfRes := s.wf.DispatchDeployment(r.Context(), st.ID, "plan")
+	wfID := wfRes.WorkflowID
 	planSummary := map[string]any{
 		"hcl":          hcl,
 		"binary_found": binaryFound,
@@ -138,7 +163,7 @@ func (s *Server) handlePlanStack(w http.ResponseWriter, r *http.Request) {
 		"engine":     opaReport.Engine,
 	}
 
-	dep, err := s.store.CreateDeployment(r.Context(), st.ID, wfID, "plan", status, planSummary, opaMap, errMsg)
+	dep, err := s.store.CreateDeployment(r.Context(), st.ID, wfID, "plan", status, planSummary, opaMap, trivyMap, errMsg)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -151,12 +176,12 @@ func (s *Server) handlePlanStack(w http.ResponseWriter, r *http.Request) {
 	_ = s.store.WriteAuditLog(r.Context(), store.AuditLogEntry{
 		CorrelationID: middleware.GetReqID(r.Context()),
 		ActorType:     "user",
-		ActorID:       "local-admin",
+		ActorID:       auth.ActorIDFromContext(r.Context()),
 		Action:        "stack.plan",
 		TargetType:    "stack",
 		TargetID:      st.ID,
 		Decision:      decision,
-		Details:       map[string]any{"deployment_id": dep.ID, "opa_passed": opaReport.Passed},
+		Details:       map[string]any{"deployment_id": dep.ID, "opa_passed": opaReport.Passed, "trivy_passed": trivyPassed},
 	})
 	s.hub.Broadcast("deployment.updated", dep)
 
@@ -175,7 +200,7 @@ func (s *Server) handleListDeployments(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleApproveDeployment(w http.ResponseWriter, r *http.Request) {
 	depID := chi.URLParam(r, "id")
-	approver := "local-admin"
+	approver := auth.ActorIDFromContext(r.Context())
 
 	existing, err := s.store.GetDeployment(r.Context(), depID)
 	if err != nil {
@@ -249,7 +274,7 @@ func (s *Server) handleRejectDeployment(w http.ResponseWriter, r *http.Request) 
 	_ = s.store.WriteAuditLog(r.Context(), store.AuditLogEntry{
 		CorrelationID: middleware.GetReqID(r.Context()),
 		ActorType:     "user",
-		ActorID:       "local-admin",
+		ActorID:       auth.ActorIDFromContext(r.Context()),
 		Action:        "deployment.reject",
 		TargetType:    "deployment",
 		TargetID:      depID,

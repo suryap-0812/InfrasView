@@ -60,10 +60,14 @@ export interface GraphPayload {
 export type BuilderResourceType =
   | 'aws_vpc'
   | 'aws_subnet'
+  | 'aws_internet_gateway'
   | 'aws_security_group'
+  | 'aws_lb'
   | 'aws_instance'
+  | 'aws_lambda_function'
   | 'aws_s3_bucket'
-  | 'aws_db_instance';
+  | 'aws_db_instance'
+  | 'aws_iam_role';
 
 export interface InfraSpec {
   spec_version: string;
@@ -109,6 +113,17 @@ export interface DeploymentRecord {
     passed?: boolean;
     violations?: string[];
     engine?: string;
+  };
+  trivy_report?: {
+    passed?: boolean;
+    engine?: string;
+    findings_count?: number;
+    findings?: Array<{
+      id: string;
+      severity: string;
+      title: string;
+      resolution?: string;
+    }>;
   };
   approved_by?: string;
   error_message?: string;

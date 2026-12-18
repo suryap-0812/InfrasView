@@ -73,15 +73,15 @@ export function AiEngineerDrawer() {
   };
 
   return (
-    <aside className="ui-drawer-right flex h-full w-[420px] shrink-0 flex-col border-l border-zinc-800 bg-zinc-950">
-      <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-violet-600/20 text-violet-400">
+    <aside className="ui-drawer-right flex h-full w-[420px] shrink-0 flex-col border-l border-[#1E2D42] bg-[#0F172A]">
+      <div className="flex items-center justify-between border-b border-[#1E2D42] px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-sky-500/30 bg-sky-500/15 text-[#38BDF8]">
             <Bot className="h-4 w-4" />
           </div>
           <div>
-            <h3 className="text-xs font-semibold text-zinc-100">AI Cloud Engineer</h3>
-            <p className="text-[10px] text-zinc-500">
+            <h3 className="text-xs font-semibold text-slate-100">AI Cloud Engineer</h3>
+            <p className="text-[11px] text-slate-400">
               Read-only AWS inspection • Approval-gated InfraSpec
             </p>
           </div>
@@ -151,7 +151,7 @@ export function AiEngineerDrawer() {
             {t.meta?.draft_spec && (
               <button
                 onClick={() => loadInBuilder(t.meta!.draft_spec!)}
-                className="ui-press mt-3 flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-violet-600 text-xs font-medium text-white hover:bg-violet-500"
+                className="ui-press mt-3 flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-[#FF9900] text-xs font-semibold text-slate-950 hover:bg-[#FFB033]"
               >
                 <Wand2 className="h-3.5 w-3.5" />
                 Load into Builder ({t.meta.draft_spec.nodes.length} resources)
@@ -179,18 +179,18 @@ export function AiEngineerDrawer() {
           e.preventDefault();
           send(input);
         }}
-        className="flex gap-2 border-t border-zinc-800 p-3"
+        className="flex gap-2 border-t border-[#1E2D42] p-3"
       >
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask AI Cloud Engineer..."
-          className="h-9 flex-1 rounded-md border border-zinc-800 bg-zinc-900 px-3 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-violet-500"
+          className="h-9 flex-1 rounded-md border border-[#24344D] bg-[#131C2B] px-3 text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-[#FF9900]"
         />
         <button
           type="submit"
           disabled={!input.trim() || chatMutation.isPending}
-          className="ui-press flex h-9 w-9 items-center justify-center rounded-md bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+          className="ui-press flex h-9 w-9 items-center justify-center rounded-md bg-[#FF9900] text-slate-950 hover:bg-[#FFB033] disabled:opacity-50"
         >
           <Send className="h-3.5 w-3.5" />
         </button>

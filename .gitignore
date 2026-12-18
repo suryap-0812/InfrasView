@@ -86,6 +86,8 @@ secrets/
 tmp/
 trivy-report*.json
 opa-report*.json
+*.sarif
+.trivy-cache/
 test-results/
 playwright-report/
 .playwright/

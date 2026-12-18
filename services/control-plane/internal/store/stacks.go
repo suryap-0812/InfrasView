@@ -28,6 +28,7 @@ type Deployment struct {
 	Status             string         `json:"status"`
 	PlanSummary        map[string]any `json:"plan_summary"`
 	OPAReport          map[string]any `json:"opa_report"`
+	TrivyReport        map[string]any `json:"trivy_report"`
 	ApprovedBy         *string        `json:"approved_by,omitempty"`
 	ApprovedAt         *time.Time     `json:"approved_at,omitempty"`
 	ErrorMessage       *string        `json:"error_message,omitempty"`
@@ -99,24 +100,37 @@ func (s *Store) GetStack(ctx context.Context, id string) (*Stack, error) {
 	return &st, nil
 }
 
-func (s *Store) CreateDeployment(ctx context.Context, stackID, wfID, action, status string, planSummary, opaReport map[string]any, errMsg *string) (*Deployment, error) {
-	planBytes, _ := json.Marshal(planSummary)
-	opaBytes, _ := json.Marshal(opaReport)
+func marshalJSONB(m map[string]any) []byte {
+	if m == nil {
+		return []byte("{}")
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return []byte("{}")
+	}
+	return b
+}
+
+func (s *Store) CreateDeployment(ctx context.Context, stackID, wfID, action, status string, planSummary, opaReport, trivyReport map[string]any, errMsg *string) (*Deployment, error) {
+	planBytes := marshalJSONB(planSummary)
+	opaBytes := marshalJSONB(opaReport)
+	trivyBytes := marshalJSONB(trivyReport)
 
 	var d Deployment
-	var pRaw, oRaw []byte
+	var pRaw, oRaw, tRaw []byte
 	err := s.pool.QueryRow(ctx, `
-		INSERT INTO deployments (stack_id, temporal_workflow_id, action, status, plan_summary, opa_report, error_message)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		RETURNING id, stack_id, temporal_workflow_id, action, status, plan_summary, opa_report, approved_by, approved_at, error_message, created_at, updated_at
-	`, stackID, wfID, action, status, planBytes, opaBytes, errMsg).Scan(
-		&d.ID, &d.StackID, &d.TemporalWorkflowID, &d.Action, &d.Status, &pRaw, &oRaw, &d.ApprovedBy, &d.ApprovedAt, &d.ErrorMessage, &d.CreatedAt, &d.UpdatedAt,
+		INSERT INTO deployments (stack_id, temporal_workflow_id, action, status, plan_summary, opa_report, trivy_report, error_message)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		RETURNING id, stack_id, temporal_workflow_id, action, status, plan_summary, opa_report, trivy_report, approved_by, approved_at, error_message, created_at, updated_at
+	`, stackID, wfID, action, status, planBytes, opaBytes, trivyBytes, errMsg).Scan(
+		&d.ID, &d.StackID, &d.TemporalWorkflowID, &d.Action, &d.Status, &pRaw, &oRaw, &tRaw, &d.ApprovedBy, &d.ApprovedAt, &d.ErrorMessage, &d.CreatedAt, &d.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
 	}
 	_ = json.Unmarshal(pRaw, &d.PlanSummary)
 	_ = json.Unmarshal(oRaw, &d.OPAReport)
+	_ = json.Unmarshal(tRaw, &d.TrivyReport)
 	return &d, nil
 }
 
@@ -127,7 +141,7 @@ func (s *Store) UpdateDeploymentStatus(ctx context.Context, id, status string, a
 		approvedAt = &now
 	}
 	var d Deployment
-	var pRaw, oRaw []byte
+	var pRaw, oRaw, tRaw []byte
 	err := s.pool.QueryRow(ctx, `
 		UPDATE deployments
 		SET status = $2,
@@ -136,30 +150,32 @@ func (s *Store) UpdateDeploymentStatus(ctx context.Context, id, status string, a
 		    error_message = $5,
 		    updated_at = NOW()
 		WHERE id = $1
-		RETURNING id, stack_id, temporal_workflow_id, action, status, plan_summary, opa_report, approved_by, approved_at, error_message, created_at, updated_at
+		RETURNING id, stack_id, temporal_workflow_id, action, status, plan_summary, opa_report, trivy_report, approved_by, approved_at, error_message, created_at, updated_at
 	`, id, status, approvedBy, approvedAt, errMsg).Scan(
-		&d.ID, &d.StackID, &d.TemporalWorkflowID, &d.Action, &d.Status, &pRaw, &oRaw, &d.ApprovedBy, &d.ApprovedAt, &d.ErrorMessage, &d.CreatedAt, &d.UpdatedAt,
+		&d.ID, &d.StackID, &d.TemporalWorkflowID, &d.Action, &d.Status, &pRaw, &oRaw, &tRaw, &d.ApprovedBy, &d.ApprovedAt, &d.ErrorMessage, &d.CreatedAt, &d.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
 	}
 	_ = json.Unmarshal(pRaw, &d.PlanSummary)
 	_ = json.Unmarshal(oRaw, &d.OPAReport)
+	_ = json.Unmarshal(tRaw, &d.TrivyReport)
 	return &d, nil
 }
 
 func (s *Store) GetDeployment(ctx context.Context, id string) (*Deployment, error) {
 	var d Deployment
-	var pRaw, oRaw []byte
+	var pRaw, oRaw, tRaw []byte
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, stack_id, temporal_workflow_id, action, status, plan_summary, opa_report, approved_by, approved_at, error_message, created_at, updated_at
+		SELECT id, stack_id, temporal_workflow_id, action, status, plan_summary, opa_report, trivy_report, approved_by, approved_at, error_message, created_at, updated_at
 		FROM deployments WHERE id = $1
-	`, id).Scan(&d.ID, &d.StackID, &d.TemporalWorkflowID, &d.Action, &d.Status, &pRaw, &oRaw, &d.ApprovedBy, &d.ApprovedAt, &d.ErrorMessage, &d.CreatedAt, &d.UpdatedAt)
+	`, id).Scan(&d.ID, &d.StackID, &d.TemporalWorkflowID, &d.Action, &d.Status, &pRaw, &oRaw, &tRaw, &d.ApprovedBy, &d.ApprovedAt, &d.ErrorMessage, &d.CreatedAt, &d.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
 	_ = json.Unmarshal(pRaw, &d.PlanSummary)
 	_ = json.Unmarshal(oRaw, &d.OPAReport)
+	_ = json.Unmarshal(tRaw, &d.TrivyReport)
 	return &d, nil
 }
 
@@ -170,7 +186,7 @@ func (s *Store) UpdateStackStatus(ctx context.Context, id, status string) error 
 
 func (s *Store) ListDeployments(ctx context.Context, stackID string) ([]Deployment, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, stack_id, temporal_workflow_id, action, status, plan_summary, opa_report, approved_by, approved_at, error_message, created_at, updated_at
+		SELECT id, stack_id, temporal_workflow_id, action, status, plan_summary, opa_report, trivy_report, approved_by, approved_at, error_message, created_at, updated_at
 		FROM deployments
 		WHERE stack_id = $1
 		ORDER BY created_at DESC
@@ -184,12 +200,13 @@ func (s *Store) ListDeployments(ctx context.Context, stackID string) ([]Deployme
 	out := []Deployment{}
 	for rows.Next() {
 		var d Deployment
-		var pRaw, oRaw []byte
-		if err := rows.Scan(&d.ID, &d.StackID, &d.TemporalWorkflowID, &d.Action, &d.Status, &pRaw, &oRaw, &d.ApprovedBy, &d.ApprovedAt, &d.ErrorMessage, &d.CreatedAt, &d.UpdatedAt); err != nil {
+		var pRaw, oRaw, tRaw []byte
+		if err := rows.Scan(&d.ID, &d.StackID, &d.TemporalWorkflowID, &d.Action, &d.Status, &pRaw, &oRaw, &tRaw, &d.ApprovedBy, &d.ApprovedAt, &d.ErrorMessage, &d.CreatedAt, &d.UpdatedAt); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(pRaw, &d.PlanSummary)
 		_ = json.Unmarshal(oRaw, &d.OPAReport)
+		_ = json.Unmarshal(tRaw, &d.TrivyReport)
 		out = append(out, d)
 	}
 	return out, rows.Err()
