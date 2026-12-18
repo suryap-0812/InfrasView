@@ -14,9 +14,14 @@ import (
 )
 
 type aiChatReq struct {
-	AccountID string `json:"account_id"`
-	Region    string `json:"region"`
-	Message   string `json:"message"`
+	AccountID     string `json:"account_id"`
+	Region        string `json:"region"`
+	Message       string `json:"message"`
+	LLMMode       string `json:"llm_mode,omitempty"`
+	LLMProvider   string `json:"llm_provider,omitempty"`
+	LLMModel      string `json:"llm_model,omitempty"`
+	LLMApiKey     string `json:"llm_api_key,omitempty"`
+	OllamaBaseURL string `json:"ollama_base_url,omitempty"`
 }
 
 func (s *Server) handleAIChat(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +51,7 @@ func (s *Server) handleAIChat(w http.ResponseWriter, r *http.Request) {
 		httpReq.Header.Set("X-InfraView-Service-Token", svcToken)
 	}
 
-	client := &http.Client{Timeout: 45 * time.Second}
+	client := &http.Client{Timeout: 60 * time.Second}
 	resp, err := client.Do(httpReq)
 	if err != nil {
 		writeSafeError(w, r, http.StatusBadGateway, "AI engine is currently unavailable", err)
@@ -74,6 +79,8 @@ func (s *Server) handleAIChat(w http.ResponseWriter, r *http.Request) {
 		Details: map[string]any{
 			"agent":          parsed["agent"],
 			"intent":         parsed["intent"],
+			"llm_mode":       req.LLMMode,
+			"llm_provider":   req.LLMProvider,
 			"has_draft_spec": parsed["draft_spec"] != nil,
 		},
 	})

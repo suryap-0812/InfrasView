@@ -369,3 +369,30 @@ Executed via 4-worker Swarm (`tf-waf-acm`, `bff-cookie-auth`, `digest-pinner`, `
 
 ### 2026-12-18 — `.gitignore` Update
 - Added `scratch/` to `.gitignore`. Verified `git status -s` contains only source, config, tests, `docs/assets/` visuals, and documentation files.
+
+### 2026-12-18 — Fix `/cost` Decrypt Error & `/ai/chat` Missing `.env` Loader
+- **Root Causes**:
+  1. `GET /api/v1/accounts/{id}/cost` returned `500 {"error":"failed to decrypt external id"}` because the existing `sand-box` account was encrypted with the prior local dev key (`infraview-local-dev-master-key-change-me`), whereas `deployments/local/.env` had a different `INFRAVIEW_MASTER_KEY`.
+  2. `POST /api/v1/ai/chat` returned `500` because `services/ai-engine/app/main.py` did not load `deployments/local/.env`, leaving `INFRAVIEW_SERVICE_TOKEN` unset.
+- **Fixes**:
+  - Updated `INFRAVIEW_MASTER_KEY` in `deployments/local/.env` to `infraview-local-dev-master-key-change-me` (38 chars) so the existing encrypted `ExternalId` decrypts cleanly.
+  - Added `load_dotenv` in `services/ai-engine/app/main.py` to auto-load `deployments/local/.env` (without overriding existing env vars).
+
+
+### 2026-12-18 — AI Provider Mode Selector (Ollama & External API Keys) + Env Vars
+- **Environment Configuration (`deployments/local/.env.example`, `deployments/local/.env`)**:
+  - Appended `# AI Cloud Engineer` configuration block with `AI_MODEL=ollama_chat/qwen3:8b`, `OLLAMA_API_BASE=http://localhost:11434`, and commented provider key placeholders (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY`).
+- **AI Engine (`services/ai-engine`)**:
+  - `app/schemas.py`: Extended `ChatRequest` with `llm_mode`, `llm_provider`, `llm_model`, `llm_api_key` (`repr=False`, `max_length=512`), and `ollama_base_url` (`https?://` pattern).
+  - `app/graph.py`: Added `contextvars.ContextVar` `_LLM_OVERRIDES` and updated `_try_llm` / `run_ai_engineer` to route per-request `"ollama"`, `"api_key"`, or `"auto"` mode, passing `api_key` or `api_base` directly to `litellm.acompletion` with a 45s timeout without persisting keys.
+  - `app/main.py`: Forwarded `req.llm_mode`, `req.llm_provider`, `req.llm_model`, `req.llm_api_key`, and `req.ollama_base_url` to `run_ai_engineer`.
+  - `tests/test_graph.py`: Added `test_per_request_api_key_mode_forwards_key_and_model` and `test_per_request_ollama_mode_forwards_api_base`; isolated `test_cost_analyst_uses_account_cost_tool` from live local Ollama via `_try_llm` mock.
+- **Control Plane (`services/control-plane/internal/api/ai.go`)**:
+  - Added `LLMMode`, `LLMProvider`, `LLMModel`, `LLMApiKey`, and `OllamaBaseURL` to `aiChatReq`, increased the AI Engine HTTP client timeout to 60s, and logged `llm_mode`/`llm_provider` in `audit_logs` without ever logging `LLMApiKey`.
+- **Frontend UI (`apps/web/lib/api.ts`, `apps/web/components/ai/AiEngineerDrawer.tsx`)**:
+  - Updated `api.aiChat` payload types for per-request LLM overrides.
+  - Added a collapsible AI Provider & Mode selector in `AiEngineerDrawer` supporting **Ollama (Local)** and **External API Key** (Google Gemini, OpenRouter, OpenAI, Groq, Anthropic, and Custom LiteLLM) with a password input + show/hide toggle kept strictly in React component state (never stored in `localStorage`) and an `LLM` vs `Fallback` indicator on assistant responses.
+- **Verification Results**:
+  - Python (`services\ai-engine\.venv\Scripts\python.exe -m unittest discover -s tests -v`): **19 tests ran, 19 passed (`OK`)** in 96.373s.
+  - Go (`go test ./services/control-plane/...` & `go build ./services/control-plane/cmd/server`): **passed** (`internal/api`, `internal/auth`, `internal/crypto`, `internal/workflow`; build exited `0`).
+  - Frontend (`pnpm lint` & `pnpm build` in `apps/web`): **passed** (`eslint` and `next build` exited `0`).

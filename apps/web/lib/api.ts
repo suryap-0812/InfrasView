@@ -111,7 +111,16 @@ export const api = {
       method: 'POST',
     }),
 
-  aiChat: (payload: { account_id?: string; region?: string; message: string }) =>
+  aiChat: (payload: {
+    account_id?: string;
+    region?: string;
+    message: string;
+    llm_mode?: 'auto' | 'ollama' | 'api_key';
+    llm_provider?: string;
+    llm_model?: string;
+    llm_api_key?: string;
+    ollama_base_url?: string;
+  }) =>
     request<AIChatResponse>('/api/v1/ai/chat', {
       method: 'POST',
       body: JSON.stringify(payload),

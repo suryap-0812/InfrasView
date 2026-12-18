@@ -2,8 +2,19 @@ import hmac
 import os
 import time
 from collections import defaultdict
+from pathlib import Path
+from dotenv import load_dotenv
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
+
+for _env_candidate in (
+    Path(__file__).resolve().parents[3] / "deployments" / "local" / ".env",
+    Path.cwd() / "deployments" / "local" / ".env",
+    Path.cwd() / ".env",
+):
+    if _env_candidate.is_file():
+        load_dotenv(_env_candidate, override=False)
+        break
 
 from .graph import run_ai_engineer
 from .schemas import ChatRequest, ChatResponse
@@ -58,4 +69,9 @@ async def chat(
         account_id=req.account_id or "",
         region=req.region or "",
         message=req.message,
+        llm_mode=req.llm_mode or "auto",
+        llm_provider=req.llm_provider or "",
+        llm_model=req.llm_model or "",
+        llm_api_key=req.llm_api_key or "",
+        ollama_base_url=req.ollama_base_url or "",
     )

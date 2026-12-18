@@ -53,6 +53,11 @@ class ChatRequest(BaseModel):
     account_id: Optional[str] = Field(default="", max_length=64, pattern=r"^[a-zA-Z0-9_-]*$")
     region: Optional[str] = Field(default="", max_length=32, pattern=r"^[a-z0-9-]*$")
     message: str = Field(..., min_length=1, max_length=4000)
+    llm_mode: Optional[Literal["auto", "ollama", "api_key"]] = "auto"
+    llm_provider: Optional[str] = Field(default="", max_length=32, pattern=r"^[a-z0-9_-]*$")
+    llm_model: Optional[str] = Field(default="", max_length=128)
+    llm_api_key: Optional[str] = Field(default="", max_length=512, repr=False)
+    ollama_base_url: Optional[str] = Field(default="", max_length=256, pattern=r"^(https?://[a-zA-Z0-9._:-]+)?$")
 
 
 class ChatResponse(BaseModel):
